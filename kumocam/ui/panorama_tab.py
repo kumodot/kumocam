@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.stitcher import StitchJob, StitchOptions, StitchWorker, find_panorama_folders
+from .deck import tell
 
 SIZE_CHOICES = [("Full resolution", 0), ("Max width 8000 px", 8000), ("Max width 4000 px", 4000)]
 PANO_PROFILES = [("DJI Osmo Pocket (default)", "dji-osmo-pocket"),
@@ -37,7 +38,7 @@ class PanoramaTab(QWidget):
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
         info = QLabel(
@@ -304,4 +305,5 @@ class PanoramaTab(QWidget):
         if failed:
             msg += " Failed panoramas can be finished in PTGui or Lightroom."
         self.status.setText(msg)
-        QMessageBox.information(self, "Stitching finished", msg)
+        tell(self, "Stitching finished", msg,
+             "error" if failed else ("fanfare" if done else ""))

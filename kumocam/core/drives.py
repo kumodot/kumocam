@@ -11,7 +11,7 @@ import os
 import string
 import sys
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 
 DJI_LABEL_HINTS = ("pocket", "osmo", "dji")
 
@@ -21,10 +21,57 @@ class Volume:
     path: str
     label: str
     looks_like_osmo: bool = False
+    has_dcim: bool = False
 
     @property
     def display(self) -> str:
         return f"{self.label or 'Untitled'} ({self.path})"
+
+
+def mounted_roots() -> List[str]:
+    """Roots of every mounted drive, WITHOUT touching the disks."""
+    if os.name == "nt":
+        import ctypes
+        bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+        return [f"{letter}:\\" for i, letter in enumerate(string.ascii_uppercase)
+                if bitmask & (1 << i)]
+    if sys.platform == "darwin":
+        bases = ["/Volumes"]
+    else:
+        user = os.environ.get("USER", "")
+        bases = [f"/media/{user}", f"/run/media/{user}"]
+    roots = []
+    for base in bases:
+        try:
+            roots += [os.path.join(base, name) for name in os.listdir(base)]
+        except OSError:
+            pass
+    return roots
+
+
+def describe_root(root: str) -> Optional[Volume]:
+    """Label and camera check for one root. None if it is not readable yet
+    (or not a local drive)."""
+    if os.name != "nt":
+        if not os.path.isdir(root):
+            return None
+        vol = Volume(path=root, label=os.path.basename(root))
+        vol.looks_like_osmo = _looks_like_osmo(vol)
+        vol.has_dcim = os.path.isdir(os.path.join(root, "DCIM"))
+        return vol
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    if kernel32.GetDriveTypeW(ctypes.c_wchar_p(root)) not in (2, 3):
+        return None
+    label_buf = ctypes.create_unicode_buffer(261)
+    fs_buf = ctypes.create_unicode_buffer(261)
+    if not kernel32.GetVolumeInformationW(
+            ctypes.c_wchar_p(root), label_buf, 260, None, None, None, fs_buf, 260):
+        return None
+    vol = Volume(path=root, label=label_buf.value)
+    vol.looks_like_osmo = _looks_like_osmo(vol)
+    vol.has_dcim = os.path.isdir(os.path.join(root, "DCIM"))
+    return vol
 
 
 def list_volumes() -> List[Volume]:

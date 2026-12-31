@@ -7,8 +7,7 @@ if not exist .venv (
     echo First run: creating virtual environment...
     python -m venv .venv
 )
-call .venv\Scripts\activate.bat
 echo Checking dependencies...
-pip install -q -r requirements.txt
-python -m kumocam.main
+".venv\Scripts\python.exe" -m pip install -q -r requirements.txt
+".venv\Scripts\python.exe" -m kumocam.main
 pause

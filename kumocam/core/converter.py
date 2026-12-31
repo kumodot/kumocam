@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from collections import deque
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -22,7 +23,12 @@ from .probe import MediaMeta, find_ffprobe
 
 
 def find_ffmpeg() -> Optional[str]:
-    """ffmpeg normally lives next to ffprobe."""
+    """The user's custom FFmpeg (Settings) wins; otherwise ffmpeg normally
+    lives next to ffprobe."""
+    from .probe import custom_ffmpeg
+    custom = custom_ffmpeg()
+    if custom:
+        return custom
     ffprobe = find_ffprobe()
     if not ffprobe:
         return None
@@ -32,6 +38,90 @@ def find_ffmpeg() -> Optional[str]:
         return candidate
     import shutil
     return shutil.which("ffmpeg")
+
+
+_ENCODER_CACHE: dict = {}
+
+# Software encoders (best quality per MB) need a GPL FFmpeg build. The
+# FFmpeg bundled with the installer is an LGPL build, so it falls back to
+# whatever hardware encoder the machine offers.
+_FALLBACKS = {
+    "libx264": ["h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libopenh264"],
+    "libx265": ["hevc_nvenc", "hevc_amf", "hevc_qsv", "hevc_mf"],
+}
+
+
+def has_encoder(ffmpeg: str, name: str) -> bool:
+    """True if this ffmpeg binary lists the given encoder (cached)."""
+    key = (ffmpeg, name)
+    if key in _ENCODER_CACHE:
+        return _ENCODER_CACHE[key]
+    ok = False
+    try:
+        kwargs = {}
+        if os.name == "nt":
+            kwargs["creationflags"] = 0x08000000
+        out = subprocess.run([ffmpeg, "-hide_banner", "-encoders"],
+                             capture_output=True, text=True, timeout=20,
+                             errors="replace", **kwargs)
+        ok = any(line.split()[1:2] == [name]
+                 for line in out.stdout.splitlines() if line.startswith(" V"))
+    except Exception:
+        ok = False
+    _ENCODER_CACHE[key] = ok
+    return ok
+
+
+def pick_ffmpeg_and_encoder(codec: str) -> tuple:
+    """Return (ffmpeg_path, encoder_name) able to produce `codec`.
+
+    Order: the app's own FFmpeg with the wanted software encoder, then an
+    FFmpeg on PATH that has it, then a hardware encoder in either binary.
+    Returns ("", "") when nothing usable exists.
+    """
+    import shutil
+    candidates = []
+    for c in (find_ffmpeg(), shutil.which("ffmpeg")):
+        if c and c not in candidates:
+            candidates.append(c)
+    for c in candidates:
+        if has_encoder(c, codec):
+            return c, codec
+    for c in candidates:
+        for alt in _FALLBACKS.get(codec, []):
+            if has_encoder(c, alt):
+                return c, alt
+    return (candidates[0], codec) if candidates else ("", "")
+
+
+FFMPEG_DOWNLOAD_URL = "https://www.gyan.dev/ffmpeg/builds/"   # Windows builds
+FFMPEG_DOWNLOAD_HINT = "winget install Gyan.FFmpeg"
+
+
+def find_full_ffmpeg() -> str:
+    """Look for an already-installed FFmpeg that has the x264 encoder
+    (PATH, then the usual Windows/macOS/Linux install spots). '' if none."""
+    import shutil
+    exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    cands = [shutil.which("ffmpeg")]
+    local = os.environ.get("LOCALAPPDATA", "")
+    prog = os.environ.get("ProgramData", r"C:\ProgramData")
+    cands += [
+        r"C:\ffmpeg\bin\ffmpeg.exe",
+        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+        os.path.join(local, "Microsoft", "WinGet", "Links", "ffmpeg.exe"),
+        os.path.join(prog, "chocolatey", "bin", "ffmpeg.exe"),
+        os.path.join(os.path.expanduser("~"), "scoop", "shims", "ffmpeg.exe"),
+        "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg",
+    ]
+    seen = set()
+    for c in cands:
+        if not c or c in seen or not os.path.isfile(c):
+            continue
+        seen.add(c)
+        if has_encoder(c, "libx264"):
+            return c
+    return ""
 
 
 @dataclass
@@ -78,12 +168,19 @@ class ConvertWorker(QThread):
 
     # ------------------------------------------------------------------
     def run(self):
-        ffmpeg = find_ffmpeg()
+        ffmpeg, self._encoder = pick_ffmpeg_and_encoder(self.options.codec)
         errors: list[str] = []
         converted = failed = 0
+        self._tail: deque = deque(maxlen=6)
 
         if not ffmpeg:
-            self.all_done.emit(0, 0, ["ffmpeg not found - install FFmpeg or place it in the app's bin folder"])
+            self.all_done.emit(0, 0, ["ffmpeg not found - install FFmpeg, or pick your own ffmpeg in Settings > FFmpeg"])
+            return
+        if not has_encoder(ffmpeg, self._encoder):
+            self.all_done.emit(0, 0, [
+                f"This FFmpeg has no usable {self.options.codec} encoder "
+                "(and no hardware encoder was found). Pick a full FFmpeg "
+                "build in Settings > FFmpeg."])
             return
 
         # Build work units: standalone jobs, and merge groups (all selected
@@ -129,7 +226,9 @@ class ConvertWorker(QThread):
                         pass
                 else:
                     failed += 1
-                    errors.append(f"{label}: ffmpeg error")
+                    detail = " | ".join(t for t in self._tail if t)[-400:]
+                    errors.append(f"{label}: ffmpeg error ({self._encoder})"
+                                  + (f"\n    {detail}" if detail else ""))
             except Exception as exc:
                 status = "failed"
                 failed += 1
@@ -149,6 +248,23 @@ class ConvertWorker(QThread):
         merged_tag = "_MERGED" if merged else ""
         return os.path.join(out_dir, f"{stem}{merged_tag}{self.options.suffix}.mp4")
 
+    def _video_args(self) -> list:
+        """Encoder arguments for the encoder picked in run() (software x264/
+        x265 use CRF; hardware encoders have their own quality switches)."""
+        enc, crf = self._encoder, str(self.options.crf)
+        args = ["-c:v", enc]
+        if enc in ("libx264", "libx265"):
+            args += ["-crf", crf, "-preset", self.options.preset]
+        elif enc.endswith("_nvenc"):
+            args += ["-rc", "vbr", "-cq", crf, "-b:v", "0", "-preset", "p5"]
+        elif enc.endswith("_amf"):
+            args += ["-rc", "cqp", "-qp_i", crf, "-qp_p", crf, "-qp_b", crf]
+        elif enc.endswith("_qsv"):
+            args += ["-global_quality", crf]
+        else:  # h264_mf, libopenh264, ...: no CRF, use a generous bitrate
+            args += ["-b:v", "20M"]
+        return args + ["-pix_fmt", "yuv420p"]
+
     def _build_filters(self, job: ConvertJob) -> str:
         filters = []
         if job.apply_lut and self.options.lut_path:
@@ -165,10 +281,7 @@ class ConvertWorker(QThread):
         vf = self._build_filters(job)
         if vf:
             cmd += ["-vf", vf]
-        cmd += ["-c:v", self.options.codec,
-                "-crf", str(self.options.crf),
-                "-preset", self.options.preset,
-                "-pix_fmt", "yuv420p"]
+        cmd += self._video_args()
         if job.keep_audio:
             cmd += ["-c:a", "copy"]
         else:
@@ -184,7 +297,9 @@ class ConvertWorker(QThread):
 
         duration = job.meta.duration or 0
         time_re = re.compile(r"time=(\d+):(\d+):(\d+\.?\d*)")
+        self._tail.clear()
         for line in self._proc.stderr:
+            self._tail.append(line.strip())
             if self._cancel:
                 self._proc.terminate()
                 break
@@ -234,12 +349,8 @@ class ConvertWorker(QThread):
         cmd += ["-filter_complex", ";".join(chains), "-map", "[outv]"]
         if with_audio:
             cmd += ["-map", "[outa]", "-c:a", "aac", "-b:a", "192k"]
-        cmd += ["-c:v", self.options.codec,
-                "-crf", str(self.options.crf),
-                "-preset", self.options.preset,
-                "-pix_fmt", "yuv420p",
-                "-movflags", "+faststart",
-                first.out_path]
+        cmd += self._video_args()
+        cmd += ["-movflags", "+faststart", first.out_path]
 
         kwargs = {}
         if os.name == "nt":
@@ -250,7 +361,9 @@ class ConvertWorker(QThread):
 
         total_dur = sum(j.meta.duration or 0 for j in jobs)
         time_re = re.compile(r"time=(\d+):(\d+):(\d+\.?\d*)")
+        self._tail.clear()
         for line in self._proc.stderr:
+            self._tail.append(line.strip())
             if self._cancel:
                 self._proc.terminate()
                 break

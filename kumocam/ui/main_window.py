@@ -1,17 +1,19 @@
-"""Main window: hosts the feature tabs (Import, Convert; Panorama and
-Geotag are next on the roadmap)."""
+"""Main window: navigation bar plus one page per feature."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMainWindow, QPushButton, QTabWidget
+from PySide6.QtWidgets import (
+    QMainWindow, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 from .. import __version__
 from .about_dialog import AboutDialog
 from .convert_tab import ConvertTab
+from .deck import NavBar
 from .geotag_tab import GeotagTab
 from .import_tab import ImportTab
 from .panorama_tab import PanoramaTab
+from .settings_tab import SettingsTab
 
 
 class MainWindow(QMainWindow):
@@ -19,31 +21,58 @@ class MainWindow(QMainWindow):
         super().__init__()
         # Version always visible so it's clear which build is running.
         self.setWindowTitle(f"KumoCam  v{__version__}")
-        self.resize(1240, 820)
+        self.resize(1280, 860)
         # Allow shrinking well below the layout hints on any axis.
-        self.setMinimumSize(760, 520)
+        self.setMinimumSize(1020, 620)
 
-        tabs = QTabWidget()
+        # Set by the controller while the tray icon is active.
+        self.hide_on_close = False
+
         self.import_tab = ImportTab()
-        tabs.addTab(self.import_tab, "Import")
-        tabs.addTab(ConvertTab(), "Convert")
-        tabs.addTab(PanoramaTab(), "Panorama")
-        tabs.addTab(GeotagTab(), "Geotag")
-        from .settings_tab import SettingsTab
-        tabs.addTab(SettingsTab(), "Settings")
-        # Re-apply column visibility when returning to Import (the user may
-        # have changed the column checkboxes in Settings meanwhile).
-        tabs.currentChanged.connect(
-            lambda idx: self.import_tab.apply_column_visibility() if idx == 0 else None)
+        self.convert_tab = ConvertTab()
+        self.settings_tab = SettingsTab()
+        scroll = QScrollArea()   # Settings can be taller than the window
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.settings_tab)
 
-        # About button in the tab-bar corner (credits dialog).
-        btn_about = QPushButton("About")
-        btn_about.setFlat(True)
-        btn_about.setCursor(Qt.PointingHandCursor)
-        btn_about.clicked.connect(self._show_about)
-        tabs.setCornerWidget(btn_about, Qt.TopRightCorner)
+        self.nav = NavBar([("Import", "import"), ("Convert", "convert"),
+                           ("Panorama", "panorama"), ("Geotag", "geotag"),
+                           ("Settings", "settings")], __version__)
+        self.nav.about.connect(self._show_about)
+        self.pages = QStackedWidget()
+        for page in (self.import_tab, self.convert_tab, PanoramaTab(), GeotagTab(), scroll):
+            self.pages.addWidget(page)
+        self.nav.selected.connect(self._page_selected)
 
-        self.setCentralWidget(tabs)
+        root = QWidget()
+        box = QVBoxLayout(root)
+        box.setContentsMargins(14, 14, 14, 10)
+        box.setSpacing(12)
+        box.addWidget(self.nav)
+        box.addWidget(self.pages, stretch=1)
+        self.setCentralWidget(root)
+        self.nav.select(0)
+
+    def _page_selected(self, index: int):
+        self.pages.setCurrentIndex(index)
+        if index == 0:
+            # The user may have changed columns or the theme in Settings.
+            self.import_tab.settings_changed()
+
+    def show_import(self):
+        self.nav.select(0)
+
+    def is_busy(self) -> bool:
+        worker = self.convert_tab.worker
+        return self.import_tab.is_busy() or bool(worker and worker.isRunning())
+
+    def closeEvent(self, event):  # noqa: N802 (Qt API)
+        if self.hide_on_close:
+            event.ignore()
+            self.hide()
+        else:
+            self.import_tab.shutdown()
+            super().closeEvent(event)
 
     def _show_about(self):
         AboutDialog(self).exec()

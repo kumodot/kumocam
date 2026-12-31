@@ -13,14 +13,15 @@ from PySide6.QtCore import Qt, QSettings, QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QGridLayout,
     QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget,
+    QProgressBar, QPushButton, QStackedWidget, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ..core.converter import (ConvertJob, ConvertOptions, ConvertWorker,
                               extract_thumbnail_png, find_ffmpeg)
 from ..core.probe import probe_video
 from ..core.scanner import VIDEO_EXTS
+from .deck import tell
 
 THUMB_HEIGHT = 54
 
@@ -32,6 +33,30 @@ RESOLUTION_CHOICES = [
 ]
 CODEC_CHOICES = [("H.264 (compatible)", "libx264"), ("H.265 (smaller)", "libx265")]
 QUALITY_CHOICES = [("High (CRF 17)", 17), ("Medium (CRF 20)", 20), ("Small (CRF 24)", 24)]
+
+
+class DropZone(QLabel):
+    """Large dashed 'drop videos here' area. Click = open the file picker."""
+    clicked = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("dropZone")   # styled in theme.py
+        self.setAlignment(Qt.AlignCenter)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(160)
+        self.set_active(False)
+
+    def set_active(self, active: bool):
+        self.setText("Release to add these videos" if active else
+                     "Drag & drop videos or folders here\nor click to browse")
+        self.setProperty("active", active)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def mousePressEvent(self, event):  # noqa: N802 (Qt API)
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
 
 
 class ProbeWorker(QThread):
@@ -69,7 +94,7 @@ class ConvertTab(QWidget):
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
         # --- Source pickers ------------------------------------------------
@@ -102,6 +127,9 @@ class ConvertTab(QWidget):
         # --- Options -------------------------------------------------------
         opts_group = QGroupBox("Conversion options")
         og = QGridLayout(opts_group)
+        og.setHorizontalSpacing(12)
+        og.setColumnStretch(1, 1)
+        og.setColumnStretch(3, 1)
 
         og.addWidget(QLabel("Resolution:"), 0, 0)
         self.combo_res = QComboBox()
@@ -137,7 +165,7 @@ class ConvertTab(QWidget):
         self.edit_lut = QLineEdit()
         self.edit_lut.setPlaceholderText("Pick any .cube LUT (conversion or creative)...")
         self.edit_lut.setText(self.settings.value("lut_path", ""))
-        btn_lut = QPushButton("LUT file...")
+        btn_lut = QPushButton("Browse...")
         btn_lut.clicked.connect(self.pick_lut)
         og.addWidget(QLabel("LUT suffix:"), 3, 0)
         self.edit_lut_suffix = QLineEdit()
@@ -150,14 +178,15 @@ class ConvertTab(QWidget):
         self.edit_lut_suffix.editingFinished.connect(
             lambda: self.settings.setValue("lut_suffix",
                                            self.edit_lut_suffix.text().strip()))
-        og.addWidget(self.edit_lut_suffix, 3, 1, 1, 2)
+        og.addWidget(self.edit_lut_suffix, 3, 1)
 
         btn_get_luts = QPushButton("Get official LUTs")
         btn_get_luts.setFlat(True)
         btn_get_luts.setToolTip("Opens dji.com/lut - official LUTs must be "
                                 "downloaded from the camera maker's site.")
         btn_get_luts.clicked.connect(self._open_lut_site)
-        og.addWidget(self.edit_lut, 2, 0, 1, 2)
+        og.addWidget(QLabel("LUT file:"), 2, 0)
+        og.addWidget(self.edit_lut, 2, 1)
         og.addWidget(btn_lut, 2, 2)
         og.addWidget(btn_get_luts, 2, 3)
         layout.addWidget(opts_group)
@@ -182,7 +211,17 @@ class ConvertTab(QWidget):
         self.table.setAlternatingRowColors(True)
         self._filling = False
         self.table.itemChanged.connect(self._item_changed)
-        layout.addWidget(self.table, stretch=1)
+
+        # Big drop area shown while the queue is empty (and while dragging);
+        # clicking it opens the file picker.
+        self.drop_zone = DropZone()
+        self.drop_zone.clicked.connect(self.add_files)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.drop_zone)   # 0
+        self.stack.addWidget(self.table)       # 1
+        layout.addWidget(self.stack, stretch=1)
+        self._dragging = False
+        self._refresh_stack()
 
         # --- Output + run --------------------------------------------------
         out_row = QHBoxLayout()
@@ -212,11 +251,25 @@ class ConvertTab(QWidget):
         layout.addWidget(self.status)
 
     # ------------------------------------------------------- drag and drop
+    def _refresh_stack(self):
+        """Drop zone while empty or dragging, the table otherwise."""
+        show_zone = self._dragging or not self.jobs
+        self.drop_zone.set_active(self._dragging)
+        self.stack.setCurrentIndex(0 if show_zone else 1)
+
     def dragEnterEvent(self, event):  # noqa: N802 (Qt API)
         if self._paths_from_mime(event.mimeData()):
             event.acceptProposedAction()
+            self._dragging = True
+            self._refresh_stack()
+
+    def dragLeaveEvent(self, event):  # noqa: N802 (Qt API)
+        self._dragging = False
+        self._refresh_stack()
 
     def dropEvent(self, event):  # noqa: N802 (Qt API)
+        self._dragging = False
+        self._refresh_stack()
         paths = self._paths_from_mime(event.mimeData())
         if not paths:
             return
@@ -343,6 +396,7 @@ class ConvertTab(QWidget):
             self.table.setItem(row, 8, QTableWidgetItem(job.group))
             self.table.setItem(row, 9, QTableWidgetItem(job.status))
         self._filling = False
+        self._refresh_stack()
 
     def _item_changed(self, titem: QTableWidgetItem):
         if self._filling:
@@ -527,10 +581,10 @@ class ConvertTab(QWidget):
         msg = f"Conversion finished: {converted} done, {failed} failed."
         self.status.setText(msg)
         if errors:
-            QMessageBox.warning(self, "Conversion finished with errors",
-                                msg + "\n\n" + "\n".join(errors[:10]))
+            tell(self, "Conversion failed" if not converted else "Finished with errors",
+                 msg + "\n\n" + "\n".join(errors[:10]), "error")
         else:
-            QMessageBox.information(self, "Conversion finished", msg)
+            tell(self, "Conversion finished", msg, "fanfare" if converted else "")
 
     # ------------------------------------------------------------------ misc
     def _check_ffmpeg(self):

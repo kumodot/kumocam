@@ -38,9 +38,36 @@ _WINDOWS_FALLBACKS = [
 ]
 
 
+def custom_ffmpeg() -> str:
+    """Path of the user-chosen ffmpeg executable (Settings), or ''.
+    Accepts either the ffmpeg(.exe) file or the folder that contains it."""
+    try:
+        from PySide6.QtCore import QSettings
+        raw = str(QSettings("OsmoCompanion", "OsmoCompanion")
+                  .value("ffmpeg_path", "") or "").strip()
+    except Exception:
+        return ""
+    if not raw:
+        return ""
+    exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    if os.path.isdir(raw):
+        for cand in (os.path.join(raw, exe), os.path.join(raw, "bin", exe)):
+            if os.path.isfile(cand):
+                return cand
+        return ""
+    return raw if os.path.isfile(raw) else ""
+
+
 def find_ffprobe() -> Optional[str]:
-    """Locate ffprobe in PATH, next to the app, or in common install spots."""
+    """Locate ffprobe: the user's custom FFmpeg folder first, then PATH,
+    next to the app, or in common install spots."""
     global _FFPROBE_CACHE
+    custom = custom_ffmpeg()
+    if custom:
+        probe_exe = "ffprobe.exe" if os.name == "nt" else "ffprobe"
+        cand = os.path.join(os.path.dirname(custom), probe_exe)
+        if os.path.isfile(cand):
+            return cand
     if _FFPROBE_CACHE and os.path.exists(_FFPROBE_CACHE):
         return _FFPROBE_CACHE
 

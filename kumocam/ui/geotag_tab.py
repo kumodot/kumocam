@@ -17,6 +17,7 @@ from ..core.geotag import (
     EXIFTOOL_EXTS, JPG_EXTS, GeotagJob, GeotagWorker, find_exiftool,
     parse_coordinates, read_current_gps_label, read_gps_from_photo,
 )
+from .deck import tell
 
 MEDIA_EXTS = JPG_EXTS | EXIFTOOL_EXTS
 
@@ -33,7 +34,7 @@ class GeotagTab(QWidget):
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
         info = QLabel(
@@ -281,7 +282,7 @@ class GeotagTab(QWidget):
             QMessageBox.warning(self, "Geotagging finished with notes",
                                 msg + "\n\n" + "\n".join(errors[:10]))
         else:
-            QMessageBox.information(self, "Geotagging finished", msg)
+            tell(self, "Geotagging finished", msg, "fanfare" if written else "")
 
     # ------------------------------------------------------------------ misc
     def _check_exiftool(self):
