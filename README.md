@@ -14,6 +14,9 @@ No Python, no command line: grab **`KumoCam-Setup-<version>.exe`** from the
 [latest release](https://github.com/kumodot/kumocam/releases/latest), double-click,
 done. A portable .zip is there too. macOS: run from source for now (below).
 
+> The screenshots show **v0.15.0**. The current installer is v0.12.0, so until
+> the next release, [run from source](#run) to get the new look and features.
+
 <p align="center">
   <img src="docs/kumocam_tour.gif" alt="KumoCam tour: scanning, importing and converting camera footage" width="820">
 </p>
@@ -30,7 +33,12 @@ Created by **Marcelo Souza / [Kumodot.art](https://kumodot.art)** — 2026 //
 ## Features
 
 ### Import
-- Auto-detects camera drives (internal + SD card)
+- Notices the camera when you plug it in (internal memory + SD card) and asks
+  to import the new files. Optionally waits in the tray and starts with the computer
+- Every copy is read back and compared with the camera, then recorded
+- **Free up camera** (optional, never automatic): deletes only files whose copies
+  are proven identical. Press and hold to confirm, there is no undo
+- **Imported** view: browse your whole library with previews, no camera needed
 - Organizes into date folders (PHOTOS / VIDEOS / PANORAMA)
 - Metadata renaming tags: resolution, fps, gamma (DLOG/REC709), SLOWxxx, orientation — prefix or suffix
 - Original filenames and dates always preserved
@@ -60,10 +68,22 @@ Created by **Marcelo Souza / [Kumodot.art](https://kumodot.art)** — 2026 //
 - File dates untouched
 
 ### General
-- Dark/light theme, custom UI, bundled Inter font
+- Dark/light theme, custom UI, bundled Archivo font, little sounds (can be muted)
 - Camera profiles as editable JSON — add your own camera
 - Configurable table columns
 - Windows + macOS, free (GPL-3.0 + Commons Clause)
+
+## Screenshots
+
+Shown with generated demo footage.
+
+| New files, ready to import | Everything you already imported |
+|---|---|
+| ![Import view after a scan](docs/kumocam_import.png) | ![Imported view](docs/kumocam_history.png) |
+| **Plug in the camera** | **Free up camera** |
+| ![Camera connected prompt](docs/kumocam_connected.png) | ![Free up camera dialog](docs/kumocam_freeup.png) |
+
+![Convert tab](docs/kumocam_convert.png)
 
 ## Requirements
 
@@ -121,7 +141,7 @@ the original work.
 - Gimbal-angle metadata research for Mimo-grade 3x3 stitching.
 - IPTC place-name writing in Geotag (reverse geocoding).
 - More camera profiles (bring sample files!), Convert presets.
-- Packaging: single installer with bundled FFmpeg/ExifTool.
+- Packaging: bundle ExifTool, macOS app.
 
 ## Feedback
 
