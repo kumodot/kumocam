@@ -89,3 +89,6 @@ _preview.html
 run_kumocam_latest.bat
 kumocam/assets/fonts/KumoSignal-Regular.ttf
 *.zip
+
+# Social share card
+!docs/og_*.jpg
