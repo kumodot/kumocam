@@ -6,7 +6,6 @@ import os
 from typing import List, Optional
 
 from PySide6.QtCore import Qt, QSettings
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QGroupBox, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton,
@@ -19,7 +18,13 @@ from .deck import tell
 SIZE_CHOICES = [("Full resolution", 0), ("Max width 8000 px", 8000), ("Max width 4000 px", 4000)]
 PANO_PROFILES = [("DJI Osmo Pocket (default)", "dji-osmo-pocket"),
                  ("Generic camera (sequential)", "generic")]
-WARN_BG = QColor(220, 60, 60, 70)   # translucent red, theme-safe
+PROJECTION_CHOICES = [
+    ("Auto (3x3 Pannini 130\N{DEGREE SIGN} / 180\N{DEGREE SIGN} cylindrical)", "auto"),
+    ("Pannini 130\N{DEGREE SIGN} (3x3)", "pannini130"),
+    ("Pannini 150\N{DEGREE SIGN} (3x3, wider)", "pannini150"),
+    ("Spherical", "spherical"),
+    ("Cylindrical", "cylindrical"),
+]
 
 
 class PanoramaTab(QWidget):
@@ -48,15 +53,14 @@ class PanoramaTab(QWidget):
         info.setWordWrap(True)
         layout.addWidget(info)
 
-        # Prominent warning, shown only when 3x3 panoramas are in the list.
-        self.warn_3x3 = QLabel()
-        self.warn_3x3.setWordWrap(True)
-        self.warn_3x3.setStyleSheet(
-            "background: rgba(220,60,60,0.16); color: palette(text);"
-            "border: 1px solid rgba(220,60,60,0.55); border-radius: 6px;"
-            "padding: 8px 12px; font-weight: 600;")
-        self.warn_3x3.setVisible(False)
-        layout.addWidget(self.warn_3x3)
+        # Quiet tip, shown only when Osmo 3x3 panoramas are in the list.
+        self.tip_3x3 = QLabel(
+            "Tip: for more consistent 3x3 results, you can also use the "
+            "official DJI Mimo app.")
+        self.tip_3x3.setProperty("kind", "dim")
+        self.tip_3x3.setWordWrap(True)
+        self.tip_3x3.setVisible(False)
+        layout.addWidget(self.tip_3x3)
 
         src_row = QHBoxLayout()
         btn_add = QPushButton("Add PANORAMA folder...")
@@ -82,9 +86,7 @@ class PanoramaTab(QWidget):
         og.addWidget(self.combo_profile)
         og.addWidget(QLabel("Projection:"))
         self.combo_projection = QComboBox()
-        self.combo_projection.addItems([
-            "Auto (3x3 spherical / 180\N{DEGREE SIGN} cylindrical)",
-            "Spherical", "Cylindrical"])
+        self.combo_projection.addItems([label for label, _ in PROJECTION_CHOICES])
         og.addWidget(self.combo_projection)
         og.addWidget(QLabel("Output size:"))
         self.combo_size = QComboBox()
@@ -147,7 +149,7 @@ class PanoramaTab(QWidget):
             return
         self.jobs.extend(found)
         self._fill_table()
-        self._update_3x3_warning()
+        self._update_3x3_tip()
         self.btn_stitch.setEnabled(True)
         n_grid = sum(1 for j in self.jobs if len(j.files) == 9)
         n_180 = sum(1 for j in self.jobs if len(j.files) == 4)
@@ -164,7 +166,7 @@ class PanoramaTab(QWidget):
     def clear_list(self):
         self.jobs.clear()
         self._fill_table()
-        self._update_3x3_warning()
+        self._update_3x3_tip()
         self.btn_stitch.setEnabled(False)
         self.status.setText("List cleared.")
 
@@ -179,25 +181,15 @@ class PanoramaTab(QWidget):
     def _profile_changed(self, index: int):
         self.settings.setValue("pano_profile", PANO_PROFILES[index][1])
         self._fill_table()
-        self._update_3x3_warning()
+        self._update_3x3_tip()
 
-    def _update_3x3_warning(self):
-        n_3x3 = sum(1 for j in self.jobs if len(j.files) == 9)
-        if n_3x3 and self._is_osmo_profile():
-            self.warn_3x3.setText(
-                f"\N{WARNING SIGN} {n_3x3} panorama(s) detected as Osmo 3x3 grid "
-                "(marked red below). For 3x3, the native DJI Mimo app gives a "
-                "noticeably better stitch - it knows the exact gimbal angles. "
-                "This app handles 180\N{DEGREE SIGN} panoramas well; use it for "
-                "3x3 only for batch convenience.")
-            self.warn_3x3.setVisible(True)
-        else:
-            self.warn_3x3.setVisible(False)
+    def _update_3x3_tip(self):
+        has_3x3 = any(len(j.files) == 9 for j in self.jobs)
+        self.tip_3x3.setVisible(has_3x3 and self._is_osmo_profile())
 
     def _fill_table(self):
         self._filling = True
         self.table.setRowCount(0)
-        osmo = self._is_osmo_profile()
         for job in self.jobs:
             row = self.table.rowCount()
             self.table.insertRow(row)
@@ -205,17 +197,9 @@ class PanoramaTab(QWidget):
             chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             chk.setCheckState(Qt.Checked if job.selected else Qt.Unchecked)
             self.table.setItem(row, 0, chk)
-            is_3x3 = osmo and len(job.files) == 9
-            type_txt = job.type_label + ("  \N{WARNING SIGN} better in DJI Mimo" if is_3x3 else "")
-            cells = [job.name, type_txt, str(len(job.files)), job.status, job.message]
+            cells = [job.name, job.type_label, str(len(job.files)), job.status, job.message]
             for col, val in enumerate(cells, start=1):
-                cell = QTableWidgetItem(val)
-                if is_3x3:
-                    cell.setBackground(WARN_BG)
-                    cell.setToolTip(
-                        "Osmo 3x3 panorama: the native DJI Mimo app stitches "
-                        "these better (it knows the exact gimbal angles).")
-                self.table.setItem(row, col, cell)
+                self.table.setItem(row, col, QTableWidgetItem(val))
         self._filling = False
 
     def _item_changed(self, titem: QTableWidgetItem):
@@ -244,7 +228,7 @@ class PanoramaTab(QWidget):
 
         options = StitchOptions(
             output_root=self.edit_out.text().strip(),
-            projection=["auto", "spherical", "cylindrical"][self.combo_projection.currentIndex()],
+            projection=PROJECTION_CHOICES[self.combo_projection.currentIndex()][1],
             max_output_width=SIZE_CHOICES[self.combo_size.currentIndex()][1],
             pano_profile=PANO_PROFILES[self.combo_profile.currentIndex()][1],
         )
@@ -291,12 +275,6 @@ class PanoramaTab(QWidget):
             self.table.item(row, 4).setText(status)
         if self.table.item(row, 5):
             self.table.item(row, 5).setText(message)
-        # Keep the red tint on 3x3 rows through status updates.
-        if self._is_osmo_profile() and 0 <= row < len(self.jobs) and len(self.jobs[row].files) == 9:
-            for col in (4, 5):
-                if self.table.item(row, col):
-                    self.table.item(row, col).setBackground(WARN_BG)
-
     def _all_done(self, done: int, failed: int):
         self.progress.setVisible(False)
         self.btn_stitch.setEnabled(True)

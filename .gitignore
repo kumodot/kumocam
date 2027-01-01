@@ -57,3 +57,35 @@ packaging/*.zip
 /gfx/
 /media/
 /ref/
+
+# Images are private by default (photos, stitch results, screenshots).
+# Only app assets and website media are allowed.
+*.png
+*.webp
+*.gif
+*.tif
+*.tiff
+*.heic
+*.insp
+!docs/*.png
+!docs/*.webp
+!docs/*.gif
+!kumocam/assets/**/*.png
+
+# Tests and scratch files
+tests/
+test_*.py
+*_test.py
+STITCH_TESTS/
+_preview.html
+
+# Secrets
+.env
+*.env
+*.pem
+*.key
+
+# Personal, local only
+run_kumocam_latest.bat
+kumocam/assets/fonts/KumoSignal-Regular.ttf
+*.zip

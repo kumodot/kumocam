@@ -59,8 +59,8 @@ Created by **Marcelo Souza / [Kumodot.art](https://kumodot.art)** — 2026 //
 
 ### Panorama
 - Stitches raw SD card segments (3x3 and 180°) — no PTGui needed
-- Auto projection (spherical/cylindrical), horizon leveling, seam blending
-- Camera profile dropdown; warns when DJI Mimo would do better (3x3)
+- Auto projection (Pannini for 3x3, cylindrical for 180°), horizon leveling, seam blending
+- Camera profile dropdown for the Osmo 3x3 capture order or generic cameras
 
 ### Geotag
 - Batch GPS writing from a map click, reference photo, or pasted coordinates

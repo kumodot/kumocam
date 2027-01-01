@@ -9,7 +9,9 @@ exposure compensation, graph-cut seams and grid-aware matching.
 
 Osmo panorama types and the projections that suit them (validated on real
 files):
-- 3x3 grid (9 frames): spherical projection (large vertical FOV).
+- 3x3 grid (9 frames): Pannini projection. The grid covers about 140x140
+  degrees, which looks like a fisheye in spherical; Pannini keeps verticals
+  and the lines running into the center straight.
 - 180 degrees (4 frames): cylindrical projection - much less curvature,
   verticals stay straight.
 
@@ -41,6 +43,12 @@ from PySide6.QtCore import QThread, Signal
 
 PHOTO_EXTS = {".jpg", ".jpeg"}
 
+# Pannini presets: (compression d, half width deg, half height deg, label)
+PANNINI = {
+    "pannini130": (0.6, 65, 48, "Pannini 130\N{DEGREE SIGN}"),
+    "pannini150": (1.0, 75, 55, "Pannini 150\N{DEGREE SIGN}"),
+}
+
 # Grid positions by file number for the 3x3 mode: {file_no: (row, col)}
 GRID_3X3 = {1: (1, 1), 2: (0, 1), 3: (2, 1), 4: (2, 0), 5: (1, 0),
             6: (0, 0), 7: (0, 2), 8: (1, 2), 9: (2, 2)}
@@ -61,7 +69,7 @@ def pano_type_label(n_frames: int) -> str:
 
 
 def auto_projection(n_frames: int) -> str:
-    return "cylindrical" if n_frames == 4 else "spherical"
+    return {4: "cylindrical", 9: "pannini130"}.get(n_frames, "spherical")
 
 
 @dataclass
@@ -85,7 +93,8 @@ class StitchJob:
 @dataclass
 class StitchOptions:
     output_root: str = ""             # '' = STITCH folder beside the segment folders
-    projection: str = "auto"          # 'auto' | 'spherical' | 'cylindrical'
+    # 'auto' | 'pannini130' | 'pannini150' | 'spherical' | 'cylindrical'
+    projection: str = "auto"
     max_output_width: int = 0         # 0 = full resolution
     jpeg_quality: int = 95
     # Panorama camera profile: 'dji-osmo-pocket' uses the known 3x3 grid
@@ -186,11 +195,13 @@ class StitchWorker(QThread):
         projection = self.options.projection
         if projection == "auto":
             projection = auto_projection(total)
+        # Pannini is a re-projection of the finished spherical panorama.
+        warp = "spherical" if projection in PANNINI else projection
 
         # Confidence sweep on the detail pipeline; keep the successful
         # attempt with the most frames (stricter wins ties).
         job_index = self.jobs.index(job)
-        best: Optional[Tuple[int, object]] = None
+        best: Optional[Tuple[int, object, object]] = None
         for attempt, (conf, work_mpx) in enumerate(ATTEMPT_SWEEP, start=1):
             if self._cancel:
                 break
@@ -200,14 +211,14 @@ class StitchWorker(QThread):
                 self.job_progress.emit(job_index, int(fraction * 100), prefix + stage)
 
             try:
-                pano, used = _detail_stitch(
-                    cv2, images, projection, conf, work_mpx=work_mpx,
+                pano, used, geometry = _detail_stitch(
+                    cv2, images, warp, conf, work_mpx=work_mpx,
                     use_grid_3x3=(self.options.pano_profile == "dji-osmo-pocket"),
                     progress=report)
             except Exception:
                 continue
             if best is None or used > best[0]:
-                best = (used, pano)
+                best = (used, pano, geometry)
             if used == total:
                 break
 
@@ -222,16 +233,25 @@ class StitchWorker(QThread):
                         used = len(stitcher.component())
                     except Exception:
                         pass
-                    best = (used, pano)
+                    best = (used, pano, None)
             except cv2.error:
                 pass
         if best is None:
             return "failed", "no stitch attempt succeeded (finish in PTGui/Lightroom)", ""
 
-        used, pano = best
+        used, pano, geometry = best
         partial = f", used {used}/{total} frames" if used < total else ""
 
-        pano = _autocrop(cv2, pano)
+        label, coverage = projection, None
+        if projection in PANNINI:
+            if geometry is None:      # OpenCV fallback: no camera geometry
+                label = "spherical"
+            else:
+                d, half_w, half_h, label = PANNINI[projection]
+                self.job_progress.emit(job_index, 97, f"applying {label}")
+                pano, coverage = _to_pannini(cv2, pano, geometry, d, half_w, half_h)
+
+        pano = _autocrop(cv2, pano, coverage)
 
         if self.options.max_output_width and pano.shape[1] > self.options.max_output_width:
             scale = self.options.max_output_width / pano.shape[1]
@@ -254,7 +274,7 @@ class StitchWorker(QThread):
         except OSError:
             pass
         h, w = pano.shape[:2]
-        return "done", f"{w}x{h} ({projection}){partial}", out_path
+        return "done", f"{w}x{h} ({label}){partial}", out_path
 
 
 # ---------------------------------------------------------------------------
@@ -312,8 +332,9 @@ def _geometry_plausible(np, cameras) -> bool:
 def _detail_stitch(cv2, images, projection: str, conf_thresh: float,
                    work_mpx: float = 1.0, use_grid_3x3: bool = True,
                    progress=None):
-    """One stitching attempt. Returns (panorama, frames_used); raises on
-    failure. Follows OpenCV's stitching_detailed pipeline.
+    """One stitching attempt. Returns (panorama, frames_used, geometry);
+    raises on failure. Follows OpenCV's stitching_detailed pipeline.
+    `geometry` is what _to_pannini needs to re-project a spherical result.
 
     `progress(fraction, stage_text)` is called as the stages advance.
     Stage weights: features 0-15%, matching 15-25%, adjust 25-35%,
@@ -451,9 +472,49 @@ def _detail_stitch(cv2, images, projection: str, conf_thresh: float,
                      cv2.bitwise_and(seam_mask, wmask), corner)
 
     report(0.95, "blending")
-    result, _ = blender.blend(None, None)
+    result, coverage = blender.blend(None, None)
     result = np.clip(result, 0, 255).astype(np.uint8)
-    return result, len(subset)
+    if isinstance(coverage, cv2.UMat):
+        coverage = coverage.get()
+    yaws = [math.atan2(cam.R[0, 2], cam.R[2, 2]) for cam in cameras]
+    geometry = (warped_scale * compose_work_aspect, dst[0], dst[1], coverage,
+                (min(yaws) + max(yaws)) / 2)
+    return result, len(subset), geometry
+
+
+def _to_pannini(cv2, sphere, geometry, d: float, half_w: float, half_h: float):
+    """Re-project a blended spherical panorama to the Pannini projection.
+    Returns (image, coverage mask). The horizon stays level and centered."""
+    import numpy as np
+
+    scale, left, top, coverage, yaw_center = geometry
+    lam_max = math.radians(half_w)
+    h_max = (d + 1) / (d + math.cos(lam_max)) * math.sin(lam_max)
+    v_max = math.tan(math.radians(half_h))
+    width, height = int(round(2 * h_max * scale)), int(round(2 * v_max * scale))
+
+    # Inverse mapping. Longitude depends only on the output column.
+    h = (np.arange(width, dtype=np.float32) + 0.5) / scale - h_max
+    k = h * h / (d + 1) ** 2
+    root = np.sqrt(np.maximum(k * k * d * d - (k + 1) * (k * d * d - 1), 0))
+    cos_lam = (-k * d + root) / (k + 1)
+    s = (d + 1) / (d + cos_lam)
+    lam = np.arctan2(h, s * cos_lam)
+    map_x_row = (scale * (lam + yaw_center) - left).astype(np.float32)
+
+    out = np.zeros((height, width, 3), np.uint8)
+    mask = np.zeros((height, width), np.uint8)
+    for y0 in range(0, height, 512):      # strips keep the maps small
+        y1 = min(y0 + 512, height)
+        v = (np.arange(y0, y1, dtype=np.float32) + 0.5) / scale - v_max
+        phi = np.arctan(v[:, None] / s[None, :])
+        map_y = (scale * (math.pi / 2 + phi) - top).astype(np.float32)
+        map_x = np.tile(map_x_row, (y1 - y0, 1))
+        out[y0:y1] = cv2.remap(sphere, map_x, map_y, cv2.INTER_CUBIC,
+                               borderMode=cv2.BORDER_CONSTANT)
+        mask[y0:y1] = cv2.remap(coverage, map_x, map_y, cv2.INTER_NEAREST,
+                                borderMode=cv2.BORDER_CONSTANT)
+    return out, cv2.erode(mask, np.ones((5, 5), np.uint8))
 
 
 # ---------------------------------------------------------------------------
@@ -481,12 +542,13 @@ def _imwrite_unicode(cv2, path: str, image, params) -> bool:
         return False
 
 
-def _autocrop(cv2, pano):
+def _autocrop(cv2, pano, coverage=None):
     """Trim the black borders left by the warp, keeping the largest clean
     rectangle (simple threshold-based crop)."""
     import numpy as np
-    gray = cv2.cvtColor(pano, cv2.COLOR_BGR2GRAY)
-    mask = (gray > 3).astype(np.uint8)
+    if coverage is None:
+        coverage = cv2.cvtColor(pano, cv2.COLOR_BGR2GRAY) > 3
+    mask = (coverage > 0).astype(np.uint8)
     coords = cv2.findNonZero(mask)
     if coords is None:
         return pano
