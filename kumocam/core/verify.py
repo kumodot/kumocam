@@ -136,6 +136,11 @@ class Manifest:
             os.fsync(fh.fileno())
         self._index(entry)
 
+    def by_copy(self) -> Dict[str, dict]:
+        """Latest entry per copy, keyed by its normalized full path."""
+        return {os.path.normcase(os.path.normpath(os.path.join(self.target, e["copy"]))): e
+                for entries in self._entries.values() for e in entries}
+
     def proof(self, src: str) -> Optional[str]:
         """Path of the verified copy, if the camera file is still the one
         that was hashed and the copy is still there, unchanged."""

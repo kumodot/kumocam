@@ -9,7 +9,7 @@ import time
 from typing import List, Optional
 
 from PySide6.QtCore import QSettings, QSize, Qt, QThread, Signal
-from PySide6.QtGui import QColor, QImage, QImageReader, QPixmap
+from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFrame,
     QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.cleanup import Plan, build_plans
-from ..core.converter import extract_thumbnail_png
 from ..core.drives import list_volumes
 from ..core.importer import ImportOptions, ImportWorker
 from ..core.library import build_library_index, file_key, pano_key
@@ -27,19 +26,18 @@ from ..core.probe import find_ffprobe
 from ..core.scanner import MediaItem, ScanOptions, ScanResult, scan_sources
 from ..core.verify import Manifest
 
-SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"]
-
 from .deck import (DayChart, DeckButton, DeckDialog, DeckSwitch, FitLabel, SourceDelegate,
                    label, line, tell)
 from .free_up import FreeUpDialog
+from .history import HistoryTable
 from .settings_tab import get_setting
 from .sound import play
-from .table_utils import apply_check_to_selection
+from .table_utils import apply_check_to_selection, human_size
 from .theme import color
+from .thumbs import THUMB_H, THUMB_W, ThumbWorker
 
 DECK_HEIGHT = 252
 ROW_HEIGHT = 34
-THUMB_W, THUMB_H = 72, 40
 
 TINY_BG = QColor(230, 60, 45, 90)   # translucent red (works in both themes)
 HUGE_BG = QColor(239, 150, 26, 26)  # translucent orange
@@ -72,14 +70,6 @@ def is_volume_root(path: str) -> bool:
     return path.startswith(("/media/", "/run/media/", "/mnt/"))
 
 
-def human_size(n: float) -> str:
-    for unit in SIZE_UNITS:
-        if n < 1024 or unit == SIZE_UNITS[-1]:
-            return f"{n:.1f} {unit}" if unit != "B" else f"{int(n)} B"
-        n /= 1024
-    return f"{n:.1f} TB"
-
-
 class ScanWorker(QThread):
     progress = Signal(str)
     done = Signal(object)
@@ -102,51 +92,6 @@ class ScanWorker(QThread):
         self.done.emit(result)
 
 
-class ThumbWorker(QThread):
-    """Small previews. Videos use their LRF proxy when there is one."""
-
-    ready = Signal(int, str, QImage)   # row, source path, image
-
-    def __init__(self, jobs: List[tuple], parent=None):
-        super().__init__(parent)
-        self.jobs = jobs   # (row, source path, file to read)
-        self._cancel = False
-
-    def cancel(self):
-        self._cancel = True
-
-    def run(self):
-        for row, src_path, path in self.jobs:
-            if self._cancel:
-                return
-            image = self._load(path)
-            if not image.isNull():
-                self.ready.emit(row, src_path, image)
-
-    @staticmethod
-    def _load(path: str) -> QImage:
-        stem, ext = os.path.splitext(path)
-        ext = ext.lower()
-        if ext == ".dng":   # read the JPG twin, Qt cannot decode raw files
-            path, ext = stem + ".JPG", ".jpg"
-        if ext in (".jpg", ".jpeg"):
-            reader = QImageReader(path)
-            reader.setAutoTransform(True)
-            size = reader.size()
-            if size.isValid():
-                reader.setScaledSize(size.scaled(THUMB_W * 2, THUMB_H * 2, Qt.KeepAspectRatio))
-            image = reader.read()
-        else:
-            proxy = stem + ".LRF"
-            image = QImage.fromData(extract_thumbnail_png(
-                proxy if os.path.exists(proxy) else path, THUMB_H * 2))
-        if not image.isNull():
-            image = image.scaled(THUMB_W * 2, THUMB_H * 2, Qt.KeepAspectRatio,
-                                 Qt.SmoothTransformation)
-            image.setDevicePixelRatio(2.0)
-        return image
-
-
 class ImportTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -160,6 +105,7 @@ class ImportTab(QWidget):
         self._plans: List[Plan] = []      # imported files still on the camera
         self._freeing = False             # the Free up dialog is open
         self._thumbs = {}                 # source path -> QPixmap
+        self._camera_summary = ""
         self.thumb_worker: Optional[ThumbWorker] = None
         self._build_ui()
         # Target priority: default from Settings, else last used.
@@ -181,7 +127,9 @@ class ImportTab(QWidget):
         self.chk_eject_after.setChecked(
             self.settings.value("eject_after_import", "false") in (True, "true"))
         self.chk_eject_after.blockSignals(False)
-        self.edit_target.editingFinished.connect(self._recheck_library)
+        self.edit_target.editingFinished.connect(self._target_changed)
+        self._show_view("history")   # something useful before the first scan
+        self.history.reload(self.edit_target.text().strip())
         self.refresh_volumes()
         self._check_ffprobe()
         self.apply_column_visibility()
@@ -419,6 +367,19 @@ class ImportTab(QWidget):
         box.setSpacing(8)
 
         sel_row = QHBoxLayout()
+        # The same area shows the camera files or what was already imported.
+        self.btn_view_camera = QPushButton("On the camera")
+        self.btn_view_history = QPushButton("Imported")
+        views = QButtonGroup(self)
+        for btn in (self.btn_view_camera, self.btn_view_history):
+            btn.setProperty("role", "page")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.PointingHandCursor)
+            views.addButton(btn)
+            sel_row.addWidget(btn)
+        self.btn_view_camera.clicked.connect(lambda: self._show_view("camera"))
+        self.btn_view_history.clicked.connect(lambda: self._show_view("history"))
+        sel_row.addSpacing(10)
         self.btn_select_all = QPushButton("Select all")
         self.btn_select_none = QPushButton("Select none")
         self.btn_select_all.clicked.connect(lambda: self._set_all_selected(True))
@@ -476,7 +437,12 @@ class ImportTab(QWidget):
         self.log.setVisible(False)
         self.log.blockCountChanged.connect(self._log_changed)
         splitter = QSplitter(Qt.Vertical)
-        splitter.addWidget(self.table)
+        self.history = HistoryTable()
+        self.history.loaded.connect(lambda _: self._update_summary())
+        self.views = QStackedWidget()
+        self.views.addWidget(self.table)
+        self.views.addWidget(self.history)
+        splitter.addWidget(self.views)
         splitter.addWidget(self.log)
         splitter.setSizes([500, 130])
         splitter.setCollapsible(0, False)
@@ -504,6 +470,19 @@ class ImportTab(QWidget):
             w.setFixedHeight(ROW_HEIGHT)
         return holder
 
+    def _show_view(self, name: str):
+        camera = name == "camera"
+        self.views.setCurrentWidget(self.table if camera else self.history)
+        self.btn_view_camera.setChecked(camera)
+        self.btn_view_history.setChecked(not camera)
+        for w in (self.btn_select_all, self.btn_select_none, self.chk_only_new):
+            w.setVisible(camera)
+        self._update_summary()
+
+    def _update_summary(self):
+        camera = self.views.currentWidget() is self.table
+        self.lbl_summary.setText(self._camera_summary if camera else self.history.summary)
+
     def _log_changed(self, _blocks: int):
         n = len(self.log.toPlainText().splitlines())
         self.btn_log.setText(f"Log ({n})" if n else "Log")
@@ -518,8 +497,13 @@ class ImportTab(QWidget):
         new = [i for i in self.items if fresh(i)]
         chosen = [i for i in self.items if i.selected]
         self.lbl_count.setText(str(len(new)) if self._scanned else "--")
-        self.lbl_new_head.setText(
-            "New files" if self._scanned else "Scan the camera to see what is new")
+        if self._scanned:
+            head = "New files"
+        elif self.volume_list.count():
+            head = "Scan the camera to see what is new"
+        else:
+            head = "Plug in the camera to see what is new"
+        self.lbl_new_head.setText(head)
         for kind in ("video", "photo", "panorama"):
             self.stat_labels[kind].setText(
                 str(sum(1 for i in new if i.kind == kind)) if self._scanned else "-")
@@ -564,7 +548,9 @@ class ImportTab(QWidget):
         self.btn_free.setVisible(free)
         size = sum(p.size for p in self._plans if p.ready)
         self.btn_free.setText(f"Free up {human_size(size)}" if size else "Free up...")
-        self.btn_eject.setEnabled(not self._scanning and not self._importing)
+        sources = self.volume_list.count() > 0
+        self.btn_eject.setEnabled(sources and not self._scanning and not self._importing)
+        self.btn_view_camera.setEnabled(self._scanned or self._scanning)
         if self._importing:
             return   # _import_progress() writes the text
         self.btn_import.setEnabled(chosen > 0)
@@ -575,6 +561,7 @@ class ImportTab(QWidget):
             text, icon, role = "Rescan", "refresh", "new_line"
         else:
             text, icon, role = "Scan", "scan", "new"
+        self.btn_scan.setEnabled(sources)
         self.btn_scan.setText(text)
         self.btn_scan.set_icon_name(icon)
         self.btn_scan.set_role(role)
@@ -642,6 +629,7 @@ class ImportTab(QWidget):
             self._scanned = False
             self.items, self._plans = [], []
             self._fill_table()
+            self._show_view("history")   # still there without the camera
         self.lbl_camera_state.setText("Connected" if osmo else "No camera")
         name = osmo[0].label if osmo else ""
         if name.lower().startswith("pocket"):
@@ -752,6 +740,7 @@ class ImportTab(QWidget):
         self._stop_thumbs()
         self._scanning = True
         self._scanned_paths = set(sources)
+        self._show_view("camera")
         self._update_actions(0)
         self.log.clear()
         self.status.setText("Scanning...")
@@ -819,6 +808,8 @@ class ImportTab(QWidget):
         if not self._import_after_scan and not was_stopped:
             play("scan")
 
+        # Previews load next to the import too: they read very little.
+        self._start_thumbs()
         if self._import_after_scan and not was_stopped:
             self._import_after_scan = False
             if any(i.selected for i in self.items):
@@ -829,8 +820,6 @@ class ImportTab(QWidget):
                     "Every file on the camera is already in the target folder.",
                     "scan")
         self._import_after_scan = False
-        if not self.is_busy():
-            self._start_thumbs()
 
     # ------------------------------------------------------- library check
     def _recheck_library(self, refresh_table: bool = True):
@@ -944,10 +933,12 @@ class ImportTab(QWidget):
                    f"{human_size(getattr(self, '_total_size', 0))} total")
         if hidden:
             summary += f" ({hidden} already imported, hidden)"
-        self.lbl_summary.setText(summary)
+        self._camera_summary = summary
+        self._update_summary()
 
     def settings_changed(self):
         """Columns or theme may have changed: repaint with the live palette."""
+        self.history.refresh()
         if self.items and not self.is_busy():
             self._fill_table()
             if self.thumb_worker is None:
@@ -956,6 +947,7 @@ class ImportTab(QWidget):
             self.apply_column_visibility()
 
     def shutdown(self):
+        self.history.shutdown()
         self._stop_thumbs()
         if self.scan_worker is not None and self.scan_worker.isRunning():
             self.scan_worker.cancel()
@@ -1025,13 +1017,17 @@ class ImportTab(QWidget):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
+    def _target_changed(self):
+        self._recheck_library()
+        self.history.reload(self.edit_target.text().strip())
+
     def pick_target(self):
         folder = QFileDialog.getExistingDirectory(self, "Choose target folder",
                                                   self.edit_target.text().strip())
         if folder:
             self.edit_target.setText(folder)
             self.settings.setValue("last_target", folder)
-            self._recheck_library()
+            self._target_changed()
 
     def start_import(self):
         target = self.edit_target.text().strip()
@@ -1063,7 +1059,6 @@ class ImportTab(QWidget):
             on_conflict="skip" if self.combo_conflict.currentIndex() == 0 else "rename",
             rename_lrf_to_mp4=self.chk_lrf_mp4.isChecked(),
         )
-        self._stop_thumbs()
         self._importing = True
         self.btn_cancel_import.setEnabled(True)
         self.btn_import.setEnabled(False)
@@ -1116,6 +1111,7 @@ class ImportTab(QWidget):
         self.progress.setVisible(False)
         self.target_row.setVisible(True)
         self._recheck_library()   # what was copied is not new anymore
+        self.history.reload(self.edit_target.text().strip())
         for err in errors:
             self.log.appendPlainText("IMPORT ERROR: " + err)
         if self.import_worker.manifest_error:
@@ -1162,6 +1158,7 @@ class ImportTab(QWidget):
             dialog.exec()
         finally:
             self._freeing = False
+        self.history.reload(self.edit_target.text().strip())   # new comparisons
         gone = {id(i) for i in dialog.deleted}
         self.items = [i for i in self.items if id(i) not in gone]
         self.refresh_volumes()

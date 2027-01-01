@@ -31,3 +31,14 @@ def apply_check_to_selection(table, items, source_row: int, new_state: bool,
                     cell.setCheckState(Qt.Checked if new_state else Qt.Unchecked)
     finally:
         table.blockSignals(False)
+
+
+SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"]
+
+
+def human_size(n: float) -> str:
+    for unit in SIZE_UNITS:
+        if n < 1024 or unit == SIZE_UNITS[-1]:
+            return f"{n:.1f} {unit}" if unit != "B" else f"{int(n)} B"
+        n /= 1024
+    return f"{n:.1f} TB"

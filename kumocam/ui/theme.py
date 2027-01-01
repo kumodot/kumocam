@@ -228,6 +228,9 @@ QPushButton[role="page"] {{
 QPushButton[role="page"]:hover {{
     color: {p['text']};
 }}
+QPushButton[role="page"]:disabled {{
+    color: {p['off']};
+}}
 QPushButton[role="page"]:checked {{
     color: {p['text']};
     border-bottom: 2px solid {p['accent']};

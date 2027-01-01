@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Dict, List, Set
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Callable, Dict, List, Optional, Set
 
 # DJI_20260824165237_0693_D  (camera core name inside any renamed file)
 _DJI_CORE_RE = re.compile(r"(DJI_\d{14}_\d{4}[A-Za-z0-9]*)", re.IGNORECASE)
@@ -88,3 +90,119 @@ def build_library_index(target: str) -> Set[str]:
         for fname in filenames:
             index.add(file_key(fname))
     return index
+
+
+# ---------------------------------------------------------------- listing
+_SHOT_RE = re.compile(r"DJI_(\d{14})_", re.IGNORECASE)
+_DATE_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}|unknown-date)$")
+_PHOTO = {".jpg", ".jpeg", ".dng"}
+_VIDEO = {".mp4", ".mov", ".lrf"}
+
+
+@dataclass
+class LibraryEntry:
+    """One imported file (or panorama folder) in the target folder."""
+    path: str
+    size: int
+    taken: datetime
+    type_label: str
+    resolution: str = ""
+    fps: str = ""
+    gamma: str = ""
+    preview: str = ""                      # file to take the preview from
+    compared: Optional[datetime] = None    # proven identical to the original
+    missing: bool = False                  # recorded, but not there anymore
+
+
+def list_library(target: str, cancelled: Callable[[], bool] = lambda: False
+                 ) -> List[LibraryEntry]:
+    """Everything imported into `target`, newest first. Resolution, fps and
+    gamma come from the tags in the names, so no video has to be opened."""
+    from .verify import Manifest
+    proofs = Manifest(target).by_copy()
+    found: List[LibraryEntry] = []
+    seen: Set[str] = set()
+
+    def proof_date(path: str, size: int, mtime: float) -> Optional[datetime]:
+        entry = proofs.get(os.path.normcase(path))
+        if entry and entry["size"] == size and abs(entry["copy_mtime"] - mtime) <= 2:
+            try:
+                return datetime.fromisoformat(entry["checked"])
+            except (KeyError, ValueError):
+                pass
+        return None
+
+    for dirpath, dirnames, filenames in os.walk(target):
+        if cancelled():
+            return []
+        # Other projects may live next to the imports: "_name" and ".name"
+        # folders are never ours.
+        dirnames[:] = [d for d in dirnames
+                       if d.upper() not in SKIP_DIRS and not d.startswith(("_", "."))]
+        parts = os.path.relpath(dirpath, target).replace("\\", "/").split("/")
+        ours = (bool(_DATE_DIR_RE.match(parts[0]))
+                and bool({"PHOTOS", "VIDEOS", "PANORAMA"} & {p.upper() for p in parts[1:]}))
+        pano = bool(_PANO_DIR_RE.match(os.path.basename(dirpath)))
+        frames = []
+        for fname in sorted(filenames):
+            ext = os.path.splitext(fname)[1].lower()
+            path = os.path.normpath(os.path.join(dirpath, fname))
+            seen.add(os.path.normcase(path))
+            if ext not in _PHOTO | _VIDEO:
+                continue   # audio sidecars travel with their video
+            if not (ours or _DJI_CORE_RE.search(fname) or os.path.normcase(path) in proofs):
+                continue   # not something KumoCam imported
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            compared = proof_date(path, st.st_size, st.st_mtime)
+            if pano:
+                frames.append((path, st, compared))
+            else:
+                found.append(_entry(path, st.st_size, st.st_mtime, compared))
+        if frames:
+            dates = [c for _, _, c in frames]
+            found.append(LibraryEntry(
+                path=os.path.normpath(dirpath), size=sum(st.st_size for _, st, _ in frames),
+                taken=datetime.fromtimestamp(frames[0][1].st_mtime),
+                type_label=f"Panorama ({len(frames)})", preview=frames[0][0],
+                compared=max(dates) if all(dates) else None))
+
+    for key, entry in proofs.items():
+        path = os.path.normpath(os.path.join(target, entry["copy"]))
+        if (key in seen or os.path.splitext(path)[1].lower() not in _PHOTO | _VIDEO
+                or _PANO_DIR_RE.match(os.path.basename(os.path.dirname(path)))):
+            continue
+        gone = _entry(path, entry["size"], entry["copy_mtime"], None)
+        gone.missing = True
+        found.append(gone)
+    found.sort(key=lambda e: e.taken, reverse=True)
+    return found
+
+
+def _entry(path: str, size: int, mtime: float, compared: Optional[datetime]) -> LibraryEntry:
+    stem, ext = os.path.splitext(os.path.basename(path))
+    ext = ext.lower()
+    entry = LibraryEntry(path=path, size=size, taken=datetime.fromtimestamp(mtime),
+                         type_label="Photo" if ext in _PHOTO else "Video",
+                         preview=path, compared=compared)
+    shot = _SHOT_RE.search(stem)
+    if shot:
+        try:
+            entry.taken = datetime.strptime(shot.group(1), "%Y%m%d%H%M%S")
+        except ValueError:
+            pass
+    if ext == ".lrf" or _LRF_RE.search(stem):
+        entry.type_label = "Proxy (LRF)"
+    for tag in stem.upper().split("_"):
+        if re.fullmatch(r"\d+(\.\d+)?K|FHD|HD|\d+MP|\d+PX", tag):
+            entry.resolution = tag
+        elif re.fullmatch(r"\d+FPS", tag):
+            entry.fps = tag.lower()
+        elif re.fullmatch(r"SLOW\d+", tag):
+            entry.fps = tag[4:] + "fps"
+            entry.type_label = "Video (slow-mo)"
+        elif re.fullmatch(r"DLOG2?|REC709|HLG", tag):
+            entry.gamma = tag
+    return entry
