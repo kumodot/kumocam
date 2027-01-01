@@ -7,71 +7,97 @@
 <meta name="description" content="Free camera import companion for the DJI Osmo Pocket 4/4P and any camera: organize, convert with LUTs, stitch panoramas and geotag - with every copy checked.">
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg:          #17181c;
-    --bg-mid:      #1f2127;
-    --surface:     #262932;
-    --teal:        #2dd4bf;
-    --teal-deep:   #14b8a6;
-    --teal-glow:   rgba(45, 212, 191, 0.12);
-    --amber:       #f5a623;
-    --text:        #e6e8ee;
-    --text-muted:  rgba(230, 232, 238, 0.66);
-    --card-bg:     rgba(45, 212, 191, 0.055);
-    --card-border: rgba(45, 212, 191, 0.16);
+    --bg:          #17120f;
+    --bg-mid:      #1e1814;
+    --surface:     #28211c;
+    --teal:        #74bfae;
+    --teal-deep:   #5aa896;
+    --teal-glow:   rgba(116, 191, 174, 0.12);
+    --amber:       #efc21a;
+    --text:        #ebe4da;
+    --text-muted:  rgba(235, 228, 218, 0.66);
+    --card-bg:     rgba(116, 191, 174, 0.055);
+    --card-border: rgba(116, 191, 174, 0.16);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
-  body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
+  body { font-family: 'Archivo', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
   a { color: var(--teal); }
 
   /* ---------- Hero ---------- */
   .hero { position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); overflow: hidden; }
-  .hero-content { position: relative; z-index: 2; text-align: center; max-width: 820px; padding: 60px 24px; }
-  .hero-logo { width: 92px; height: 92px; margin-bottom: 26px; }
-  .hero-eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal); margin-bottom: 18px; }
-  .hero-title { font-size: clamp(44px, 7vw, 76px); font-weight: 800; line-height: 1.06; margin-bottom: 22px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 40px;
+    align-items: center; width: 100%; max-width: 1320px; padding: 56px 32px 80px; }
+  .hero-content { position: relative; z-index: 2; text-align: left; }
+  .hero-logo { width: 72px; height: 72px; margin-bottom: 20px; }
+  .hero-eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #e65c35; margin-bottom: 14px; }
+  .hero-title { font-size: clamp(36px, 3.8vw, 52px); font-weight: 800; line-height: 1.06; margin-bottom: 20px; }
   .hero-title .accent { color: var(--teal); }
-  .hero-subtitle { font-size: 18px; line-height: 1.65; color: var(--text-muted); max-width: 640px; margin: 0 auto 34px; }
-  .hero-ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; align-items: center; }
+  .hero-subtitle { font-size: 17px; line-height: 1.65; color: var(--text-muted); max-width: 520px; margin: 0 0 30px; }
+  .hero-ctas { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .btn-primary {
-    display: inline-block; background: var(--teal); color: #06231d;
-    padding: 16px 40px; border-radius: 8px; font-weight: 700; font-size: 17px;
+    display: inline-block; background: #efc21a; color: #17120f;
+    padding: 15px 24px; border-radius: 4px; font-weight: 700; font-size: 17px;
     border: none; cursor: pointer; text-decoration: none;
-    transition: background 0.2s ease, transform 0.15s ease;
+    transition: filter 0.2s ease, transform 0.15s ease;
   }
-  .btn-primary:hover { background: var(--teal-deep); transform: translateY(-2px); }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-2px); }
   .btn-ghost {
     display: inline-block; background: transparent; color: var(--text);
-    padding: 15px 28px; border-radius: 8px; font-weight: 600; font-size: 15px;
-    border: 1px solid rgba(230, 232, 238, 0.25); text-decoration: none;
+    padding: 14px 20px; border-radius: 4px; font-weight: 600; font-size: 15px;
+    border: 1px solid rgba(235, 228, 218, 0.25); text-decoration: none;
     transition: border-color 0.2s ease, transform 0.15s ease;
   }
   .btn-ghost:hover { border-color: var(--teal); transform: translateY(-2px); }
   .hero-note { margin-top: 18px; font-size: 13.5px; color: var(--text-muted); }
   .hero-note a { color: var(--text-muted); text-decoration: underline; }
 
-  .hero-shapes-back, .hero-shapes-mid { position: absolute; inset: 0; pointer-events: none; }
-  .shape-rect { position: absolute; top: 12%; right: 7%; width: 340px; height: 200px;
-    border: 2px solid rgba(45, 212, 191, 0.12); border-radius: 12px; }
-  .shape-circle { position: absolute; bottom: 22%; left: 8%; width: 70px; height: 70px;
-    border-radius: 50%; background: rgba(45, 212, 191, 0.07); }
-  .shape-diamond { position: absolute; top: 58%; right: 16%; width: 55px; height: 55px;
-    background: rgba(245, 166, 35, 0.16); transform: rotate(45deg); }
-  .shape-dot { position: absolute; top: 28%; left: 7%; width: 10px; height: 10px;
-    border-radius: 50%; background: var(--teal); }
-
-  @keyframes floatA { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-16px) rotate(4deg); } }
-  @keyframes floatB { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-11px) rotate(-3deg); } }
-  @keyframes floatC { 0%,100% { transform: translateY(0) rotate(45deg); } 50% { transform: translateY(-9px) rotate(50deg); } }
-  .float-a { animation: floatA 7s ease-in-out infinite; }
-  .float-b { animation: floatB 9s ease-in-out infinite 1.5s; }
-  .float-c { animation: floatC 6s ease-in-out infinite 0.5s; }
+  /* app window with the camera in front of it */
+  .hero-visual { position: relative; z-index: 1; padding: 0 0 150px 90px; }
+  .hero-app { display: block; width: 100%; height: auto; border: 1px solid #e65c35; border-radius: 8px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+  .hero-cam { position: absolute; left: 20px; bottom: 0; width: 25%; max-width: 185px; z-index: 3;
+    filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75)); }
+  .hero-cam img { display: block; width: 100%; height: auto; animation: camFloat 6s ease-in-out infinite; }
+  .stage { position: absolute; inset: 0; pointer-events: none; }
+  .fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; }
+  .fname { position: absolute; left: 0; top: 0; z-index: 4; white-space: pre; opacity: 0;
+    font: 600 13px/1 ui-monospace, Consolas, monospace; padding: 11px 12px; border-radius: 4px;
+    background: #17120f; color: #ebe4da; border: 1px solid rgba(235, 228, 218, 0.35);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6); will-change: transform; }
+  .fname .tag { background: #efc21a; color: #17120f; border-radius: 2px; }
+  .fname .noise { color: #e65c35; }
+  .fname.done { border-color: #74bfae; }
+  .drive { position: absolute; right: 0; bottom: 6px; width: 132px; text-align: center; z-index: 3; }
+  .drive-box { position: relative; height: 82px; border-radius: 12px; border: 1px solid rgba(235, 228, 218, 0.28);
+    background: linear-gradient(160deg, #3a312a, #1c1612 70%); box-shadow: 0 18px 30px rgba(0, 0, 0, 0.55);
+    transition: border-color 0.2s, transform 0.2s; }
+  .drive-led { position: absolute; left: 14px; bottom: 13px; width: 8px; height: 8px; border-radius: 50%; background: #5a4c40; }
+  .drive-tag { position: absolute; right: 12px; bottom: 11px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-muted); }
+  .drive.hit .drive-box { border-color: #74bfae; transform: scale(1.06); }
+  .drive.hit .drive-led { background: #74bfae; box-shadow: 0 0 10px #74bfae; }
+  .drive-folder { margin-top: 10px; font: 600 11px ui-monospace, Consolas, monospace; color: var(--teal); white-space: nowrap; }
+  @keyframes camFloat { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-14px) rotate(-1deg); } }
+  @media (max-width: 600px) {
+    .fname { font-size: 9px; padding: 8px; }
+    .drive { width: 84px; }
+    .drive-box { height: 54px; }
+    .drive-tag, .drive-folder { font-size: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hero-cam img { animation: none; } }
+  @media (max-width: 980px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .hero-content { text-align: center; }
+    .hero-subtitle { margin-left: auto; margin-right: auto; }
+    .hero-ctas { justify-content: center; }
+    .hero-visual { padding-left: 40px; max-width: 760px; margin: 0 auto; }
+  }
 
   @keyframes bounce { 0%,100% { transform: translate(-50%, 0); opacity: 0.5; } 50% { transform: translate(-50%, 7px); opacity: 1; } }
-  .scroll-indicator { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+  .scroll-indicator { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
     animation: bounce 2s ease-in-out infinite; cursor: pointer; z-index: 2; }
 
   /* ---------- Screenshot ---------- */
@@ -85,25 +111,93 @@
   .btn-kofi {
     display: inline-block; background: transparent; color: var(--amber);
     padding: 15px 28px; border-radius: 8px; font-weight: 700; font-size: 15px;
-    border: 1px solid rgba(245, 166, 35, 0.55); text-decoration: none;
+    border: 1px solid rgba(239, 194, 26, 0.55); text-decoration: none;
     transition: background 0.2s ease, transform 0.15s ease;
   }
-  .btn-kofi:hover { background: rgba(245, 166, 35, 0.12); transform: translateY(-2px); }
+  .btn-kofi:hover { background: rgba(239, 194, 26, 0.12); transform: translateY(-2px); }
 
-  /* ---------- Features ---------- */
-  .features-section { padding: 100px 24px; background: var(--bg); }
-  .features-head { text-align: center; margin-bottom: 52px; }
-  .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; max-width: 1100px; margin: 0 auto; }
-  @media (max-width: 900px) { .features-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 580px) { .features-grid { grid-template-columns: 1fr; } }
-  .feature-card { background: var(--card-bg); border: 1px solid var(--card-border);
-    border-radius: 12px; padding: 34px 26px;
-    transition: background 0.25s, border-color 0.25s, transform 0.25s; }
-  .feature-card:hover { background: rgba(45, 212, 191, 0.1); border-color: rgba(45, 212, 191, 0.32); transform: translateY(-5px); }
-  .feature-card svg { width: 30px; height: 30px; stroke: var(--teal); fill: none; stroke-width: 1.8;
-    stroke-linecap: round; stroke-linejoin: round; margin-bottom: 18px; }
-  .feature-card h3 { font-size: 21px; font-weight: 600; margin-bottom: 10px; }
-  .feature-card p { font-size: 15px; line-height: 1.6; color: var(--text-muted); }
+  /* ---------- Promo grid ---------- */
+  .bento-section { padding: 100px 20px; background: var(--bg); text-align: center; }
+  .bento { display: grid; gap: 14px; max-width: 1240px; margin: 0 auto; text-align: left;
+    grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(188px, auto);
+    grid-template-areas:
+      "lut lut names names pano pano"
+      "lut lut hero hero pano pano"
+      "verify plug hero hero free free"
+      "convert merge folders folders geo dup"
+      "any any history history src sound"; }
+  .t-lut { grid-area: lut; } .t-names { grid-area: names; } .t-pano { grid-area: pano; }
+  .t-hero { grid-area: hero; } .t-verify { grid-area: verify; } .t-plug { grid-area: plug; }
+  .t-free { grid-area: free; } .t-convert { grid-area: convert; } .t-merge { grid-area: merge; }
+  .t-folders { grid-area: folders; } .t-geo { grid-area: geo; } .t-dup { grid-area: dup; }
+  .t-any { grid-area: any; } .t-history { grid-area: history; } .t-free-src { grid-area: src; } .t-sound { grid-area: sound; }
+  .tile { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+    background: #1e1814; border: 1px solid rgba(235, 228, 218, 0.1); border-radius: 20px; padding: 18px; }
+  .bento.fade .tile { opacity: 0; transform: translateY(26px); transition: opacity 0.6s ease, transform 0.6s ease; }
+  .bento.fade .tile.in { opacity: 1; transform: none; }
+  .tile h3 { font-size: 18px; font-weight: 700; line-height: 1.2; }
+  .tile p { font-size: 13.5px; line-height: 1.45; color: var(--text-muted); margin-top: 5px; }
+  .tile code { color: #efc21a; }
+  .tile svg { width: 58px; height: 58px; margin: auto; stroke: var(--teal); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mega { margin: auto; font-size: 56px; font-weight: 800; line-height: 1; text-align: center; }
+  .mega small { display: block; font-size: 22px; margin-top: 4px; }
+  .teal { color: #74bfae; } .yellow { color: #efc21a; } .hot { color: #e65c35; }
+
+  .t-hero { justify-content: center; align-items: center; text-align: center; border-color: #e65c35; }
+  .t-hero .big { font-size: clamp(44px, 5.4vw, 72px); font-weight: 800; letter-spacing: -0.02em;
+    background: linear-gradient(100deg, #e65c35, #efc21a 50%, #74bfae); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .t-hero p { font-size: 17px; }
+
+  .lut { position: relative; flex: 1; min-height: 220px; border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+  .lut img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .lut-flat { clip-path: inset(0 50% 0 0); animation: wipe 5s ease-in-out infinite alternate; }
+  .lut-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff; animation: wipeline 5s ease-in-out infinite alternate; }
+  @keyframes wipe { from { clip-path: inset(0 88% 0 0); } to { clip-path: inset(0 12% 0 0); } }
+  @keyframes wipeline { from { left: 12%; } to { left: 88%; } }
+
+  .pano { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); min-height: 190px; margin-bottom: 14px; }
+  .pano i { background: url(promo_pano.webp) 0 0 / 300% 300%; border-radius: 3px; animation: stitch 5s ease-in-out infinite; }
+  .pano i:nth-child(1) { --x: -12px; --y: -10px; --r: -6deg; }
+  .pano i:nth-child(2) { background-position: 50% 0; --x: 0px; --y: -14px; --r: 3deg; }
+  .pano i:nth-child(3) { background-position: 100% 0; --x: 12px; --y: -9px; --r: 7deg; }
+  .pano i:nth-child(4) { background-position: 0 50%; --x: -15px; --y: 0px; --r: 4deg; }
+  .pano i:nth-child(5) { background-position: 50% 50%; --x: 0px; --y: 0px; --r: 0deg; }
+  .pano i:nth-child(6) { background-position: 100% 50%; --x: 15px; --y: 0px; --r: -4deg; }
+  .pano i:nth-child(7) { background-position: 0 100%; --x: -12px; --y: 11px; --r: 5deg; }
+  .pano i:nth-child(8) { background-position: 50% 100%; --x: 0px; --y: 14px; --r: -3deg; }
+  .pano i:nth-child(9) { background-position: 100% 100%; --x: 12px; --y: 10px; --r: -7deg; }
+  @keyframes stitch { 0%, 15% { transform: translate(var(--x), var(--y)) rotate(var(--r)); } 45%, 85% { transform: none; border-radius: 0; } 100% { transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
+
+  .tile p.old { margin: auto 0; font: 600 13px ui-monospace, Consolas, monospace; text-decoration: line-through; text-decoration-color: #e65c35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tags { margin: 0; display: flex; flex-wrap: wrap; gap: 7px; padding-top: 14px; }
+  .tags span { font: 700 13px ui-monospace, Consolas, monospace; padding: 7px 9px; border-radius: 4px; background: #efc21a; color: #17120f; }
+  .tags span:last-child { background: transparent; color: var(--text); border: 1px dashed rgba(235, 228, 218, 0.4); }
+
+  .hold { position: relative; margin: auto 0; border: 1px solid #e65c35; border-radius: 6px; padding: 16px; text-align: center; font-weight: 700; color: #ebe4da; overflow: hidden; }
+  .hold::before { content: ""; position: absolute; inset: 0; background: #e65c35; transform-origin: left; animation: hold 4s linear infinite; }
+  .hold span { position: relative; }
+  @keyframes hold { 0%, 15% { transform: scaleX(0); } 65%, 85% { transform: scaleX(1); } 86%, 100% { transform: scaleX(0); } }
+
+  .merge { margin: auto; display: flex; width: 100%; height: 44px; justify-content: center; }
+  .merge i { width: 27%; background: #74bfae; border-radius: 4px; animation: merge 4s ease-in-out infinite; margin: 0 5px; }
+  .merge i:nth-child(2) { background: #efc21a; } .merge i:nth-child(3) { background: #e65c35; }
+  @keyframes merge { 0%, 20% { margin: 0 5px; border-radius: 4px; } 50%, 85% { margin: 0; border-radius: 0; } 100% { margin: 0 5px; } }
+
+  .t-folders pre { margin: auto 0; font: 600 14px/1.65 ui-monospace, Consolas, monospace; color: var(--teal); }
+  .t-any { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; }
+  .t-any img { width: 46%; height: auto; filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.7)); }
+  .t-history { padding-top: 0; }
+  .t-history img { position: absolute; left: 18px; top: 18px; width: calc(100% - 36px); height: calc(100% - 66px); object-fit: cover; object-position: left bottom; border-radius: 8px; }
+  .notes { margin: auto; font-size: 46px; color: #efc21a; letter-spacing: 6px; }
+
+  @media (max-width: 1040px) {
+    .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: none; }
+    .tile { grid-area: auto; }
+    .t-hero, .t-lut, .t-any, .t-history { grid-column: 1 / -1; }
+    .t-hero { order: -1; } .t-history { min-height: 260px; }
+  }
+  @media (max-width: 560px) { .bento { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .lut-flat, .lut-line, .pano i, .hold::before, .merge i { animation: none; } }
 
   /* ---------- Closing ---------- */
   .closing-section { padding: 120px 24px 90px; text-align: center; background: var(--bg-mid); position: relative; overflow: hidden; }
@@ -117,49 +211,57 @@
   .disclaimer strong { color: var(--text); }
 
   /* ---------- Footer ---------- */
-  footer { background: var(--bg); border-top: 1px solid rgba(230, 232, 238, 0.08);
+  footer { background: var(--bg); border-top: 1px solid rgba(235, 228, 218, 0.08);
     padding: 34px 24px; text-align: center; font-size: 14px; color: var(--text-muted); }
   footer .links { margin-bottom: 10px; display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; }
   footer a { color: var(--text-muted); text-decoration: none; transition: color 0.2s; }
   footer a:hover { color: var(--teal); }
+  .hero .btn-kofi { color: #ff7a52; border-color: #e65c35; border-radius: 4px; padding: 14px 20px; }
+  .hero .btn-kofi:hover { background: rgba(230, 92, 53, 0.14); }
 </style>
 </head>
 <body>
 
 <!-- ================= HERO ================= -->
 <section class="hero">
-  <div class="hero-shapes-back">
-    <div class="shape-rect float-a"></div>
-    <div class="shape-circle float-b"></div>
-  </div>
-  <div class="hero-shapes-mid">
-    <div class="shape-diamond float-c"></div>
-    <div class="shape-dot float-b"></div>
-  </div>
-
-  <div class="hero-content">
-    <img class="hero-logo" src="logo.png" alt="KumoCam logo">
-    <div class="hero-eyebrow">Free &amp; open source &middot; Windows</div>
-    <h1 class="hero-title">Your camera footage,<br><span class="accent">organized in one click.</span></h1>
-    <p class="hero-subtitle">
-      KumoCam is the import companion built for the DJI Osmo Pocket 4/4P - and any
-      camera. Organize into date folders with smart metadata names, convert D-Log
-      with LUTs, stitch panoramas and geotag. Every copy is checked, and nothing
-      leaves the camera unless you ask.
-    </p>
-    <div class="hero-ctas">
-      <a class="btn-primary" href="https://github.com/kumodot/kumocam/releases/latest">&#11015; Download for Windows</a>
-      <a class="btn-kofi" href="https://ko-fi.com/msouza3d">&#9749; Support on Ko-fi</a>
-      <a class="btn-ghost" href="https://github.com/kumodot/kumocam">View on GitHub</a>
+  <div class="hero-grid">
+    <div class="hero-content">
+      <img class="hero-logo" src="logo.png" alt="KumoCam logo">
+      <div class="hero-eyebrow">Free &amp; open source &middot; Windows</div>
+      <h1 class="hero-title">Your camera footage,<br><span class="accent">organized in one click.</span></h1>
+      <p class="hero-subtitle">
+        KumoCam is the import companion built for the DJI Osmo Pocket 4/4P - and any
+        camera. Organize into date folders with smart metadata names, convert D-Log
+        with LUTs, stitch panoramas and geotag. Every copy is checked, and nothing
+        leaves the camera unless you ask.
+      </p>
+      <div class="hero-ctas">
+        <a class="btn-primary" href="https://github.com/kumodot/kumocam/releases/latest">&#11015; Download for Windows</a>
+        <a class="btn-kofi" href="https://ko-fi.com/msouza3d">&#9749; Support on Ko-fi</a>
+        <a class="btn-ghost" href="https://github.com/kumodot/kumocam">GitHub</a>
+      </div>
+      <p class="hero-note">
+        Simple installer or portable .zip &middot; FFmpeg included &middot;
+        macOS: <a href="https://github.com/kumodot/kumocam#run">run from source</a>
+      </p>
     </div>
-    <p class="hero-note">
-      Simple installer or portable .zip &middot; FFmpeg included &middot;
-      macOS: <a href="https://github.com/kumodot/kumocam#macos">run from source</a>
-    </p>
+
+    <div class="hero-visual">
+      <img class="hero-app" src="kumocam_import.png" alt="KumoCam showing new files ready to import">
+      <div class="hero-cam"><img src="camera_osmo.webp" alt="DJI Osmo Pocket camera"></div>
+      <div class="stage" aria-label="A file leaves the camera, gets a readable name and lands on your drive">
+        <canvas class="fx" aria-hidden="true"></canvas>
+        <div class="fname" aria-hidden="true"></div>
+        <div class="drive" aria-hidden="true">
+          <div class="drive-box"><span class="drive-led"></span><span class="drive-tag">YOUR DRIVE</span></div>
+          <div class="drive-folder">2026-12-31 / VIDEOS</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="scroll-indicator" onclick="document.querySelector('.shot-section').scrollIntoView({behavior:'smooth'})">
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#74bfae" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
   </div>
 </section>
 
@@ -173,48 +275,114 @@
     </p>
     <div class="shot-frame shot-image">
       <video src="kumocam_tour.mp4" autoplay loop muted playsinline
-             poster="kumocam_import.png"
+             poster="kumocam_history.png"
              aria-label="KumoCam tour: scanning, importing and converting camera footage"></video>
     </div>
   </div>
 </section>
 
-<!-- ================= FEATURES ================= -->
-<section class="features-section">
-  <div class="features-head">
-    <h2 class="section-h2 features-headline">Everything between camera and edit</h2>
-    <p class="section-sub features-headline">The boring parts of the footage pipeline, handled.</p>
-  </div>
-  <div class="features-grid">
-    <div class="feature-card">
-      <svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/><circle cx="7" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="17" cy="17" r="1.6"/></svg>
-      <h3>Lightroom-style import</h3>
-      <p>Plug in the camera and it asks to import. Date folders, PHOTOS / VIDEOS / PANORAMA split, and filenames enriched with resolution, fps, gamma and slow-motion tags - file dates untouched.</p>
+<!-- ================= EVERYTHING IT DOES ================= -->
+<section class="bento-section">
+  <h2 class="section-h2">Everything between camera and edit</h2>
+  <p class="section-sub">The boring parts of the footage pipeline, handled.</p>
+  <div class="bento">
+
+    <div class="tile t-lut">
+      <div class="lut">
+        <img src="promo_709.webp" alt="" loading="lazy">
+        <img class="lut-flat" src="promo_dlog.webp" alt="" loading="lazy">
+        <span class="lut-line"></span>
+      </div>
+      <h3>D-Log &rarr; Rec.709</h3>
+      <p>Any .cube LUT, applied only to the clips that are really D-Log.</p>
     </div>
-    <div class="feature-card">
-      <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 5v14M16 5v14M2 12h20"/></svg>
-      <h3>Convert with LUTs</h3>
-      <p>Batch 4K to 1080p with any .cube LUT (D-Log to Rec.709 and beyond), merge clips, mute audio per clip - FFmpeg ships inside the app.</p>
+
+    <div class="tile t-names">
+      <p class="old">DJI_20261231100247_0705_D.MP4</p>
+      <h3>Readable names</h3>
+      <p class="tags"><span>4K</span><span>SLOW100</span><span>DLOG</span><span>30fps</span><span>+ original name</span></p>
     </div>
-    <div class="feature-card">
-      <svg viewBox="0 0 24 24"><path d="M2 12c3-5 7-5 10 0s7 5 10 0"/><path d="M2 17c3-5 7-5 10 0s7 5 10 0" opacity="0.5"/></svg>
+
+    <div class="tile t-pano">
+      <div class="pano"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <h3>Panorama stitching</h3>
-      <p>Stitch the Osmo's 3x3 grid and 180&deg; panoramas right on your PC - with honest advice when the official app would do a better job.</p>
+      <p>3x3 grid and 180&deg;, on your PC.</p>
     </div>
-    <div class="feature-card">
+
+    <div class="tile t-hero">
+      <div class="big">KumoCam</div>
+      <p>Plug in. Import. Convert. Done.</p>
+    </div>
+
+    <div class="tile t-verify">
+      <div class="mega teal">&#10003;</div>
+      <h3>Every copy checked</h3>
+      <p>Read back and compared.</p>
+    </div>
+
+    <div class="tile t-plug">
+      <svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>
+      <h3>Plug it in</h3>
+      <p>It asks to import.</p>
+    </div>
+
+    <div class="tile t-free">
+      <div class="hold"><span>Hold to delete</span></div>
+      <h3>Free up camera</h3>
+      <p>Only files whose copies are proven identical. Never automatic.</p>
+    </div>
+
+    <div class="tile t-convert">
+      <div class="mega yellow">4K<small>&rarr; 1080p</small></div>
+      <h3>Batch convert</h3>
+      <p>H.264 or H.265.</p>
+    </div>
+
+    <div class="tile t-merge">
+      <div class="merge"><i></i><i></i><i></i></div>
+      <h3>Merge clips</h3>
+      <p>And mute the ones you want.</p>
+    </div>
+
+    <div class="tile t-folders">
+      <pre>2026-12-31/
+  PHOTOS/
+  VIDEOS/
+  PANORAMA/</pre>
+      <h3>Sorted by date</h3>
+    </div>
+
+    <div class="tile t-geo">
       <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
       <h3>Geotagging</h3>
-      <p>Cameras without GPS? Pick a point on a map in your browser, copy from a reference photo, or paste coordinates - applied to whole batches.</p>
+      <p>Map, reference photo or coordinates.</p>
     </div>
-    <div class="feature-card">
-      <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 6l1.5-2h5L16 6"/></svg>
-      <h3>Camera profiles</h3>
-      <p>Auto-detects your camera from metadata (Osmo Pocket, Lumix, iPhone out of the box) - and any camera can be added with a small JSON file.</p>
+
+    <div class="tile t-dup">
+      <div class="mega hot">2x?</div>
+      <h3>No duplicates</h3>
+      <p>Already imported files are skipped.</p>
     </div>
-    <div class="feature-card">
-      <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
-      <h3>Safe by design</h3>
-      <p>Every copy is read back and compared. The camera is cleared only when you ask, and only of files proven identical. Duplicates are spotted and drives eject safely.</p>
+
+    <div class="tile t-any">
+      <img src="camera_generic.webp" alt="A mirrorless camera" loading="lazy">
+      <div><h3>Not only the Osmo</h3><p>Lumix and iPhone built in. Add yours with a <code>.json</code> profile.</p></div>
+    </div>
+
+    <div class="tile t-history">
+      <img src="kumocam_history.png" alt="The Imported view" loading="lazy">
+      <h3>Browse what you imported</h3>
+    </div>
+
+    <div class="tile t-free-src">
+      <div class="mega teal">$0</div>
+      <h3>Free &amp; open source</h3>
+    </div>
+
+    <div class="tile t-sound">
+      <div class="notes">&#9834;&#9835;&#9834;</div>
+      <h3>A little fanfare</h3>
+      <p>When it's done.</p>
     </div>
   </div>
 </section>
@@ -258,7 +426,7 @@
 <script>
   gsap.registerPlugin(ScrollTrigger);
 
-  gsap.set([".hero-logo", ".hero-eyebrow", ".hero-title", ".hero-subtitle", ".hero-ctas", ".hero-note", ".scroll-indicator"],
+  gsap.set([".hero-logo", ".hero-eyebrow", ".hero-title", ".hero-subtitle", ".hero-ctas", ".hero-note", ".hero-visual", ".scroll-indicator"],
            { opacity: 0, y: 30 });
   gsap.timeline({ delay: 0.2 })
     .to(".hero-logo",       { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" })
@@ -267,6 +435,7 @@
     .to(".hero-subtitle",   { opacity: 1, y: 0, duration: 0.8, ease: "power2.out" }, "-=0.5")
     .to(".hero-ctas",       { opacity: 1, y: 0, duration: 0.7, ease: "power2.out" }, "-=0.4")
     .to(".hero-note",       { opacity: 1, y: 0, duration: 0.6, ease: "power2.out" }, "-=0.4")
+    .to(".hero-visual",     { opacity: 1, y: 0, duration: 0.9, ease: "power3.out" }, "-=1.4")
     .to(".scroll-indicator",{ opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, "-=0.2");
 
   var hero = document.querySelector('.hero');
@@ -274,9 +443,8 @@
     var rect = hero.getBoundingClientRect();
     var xPct = (e.clientX - rect.left) / rect.width - 0.5;
     var yPct = (e.clientY - rect.top) / rect.height - 0.5;
-    gsap.to(".hero-shapes-back", { duration: 2.0, x: xPct * -45, y: yPct * -22, ease: "power1.out" });
-    gsap.to(".hero-shapes-mid",  { duration: 1.5, x: xPct * -22, y: yPct * -11, ease: "power1.out" });
-    gsap.to(".hero-content",     { duration: 1.2, x: xPct *   8, y: yPct *   5, ease: "power1.out" });
+    gsap.to(".hero-cam", { duration: 1.4, x: xPct * -28, y: yPct * -16, ease: "power1.out" });
+    gsap.to(".hero-app", { duration: 1.8, x: xPct * 10, y: yPct * 6, ease: "power1.out" });
   });
 
   gsap.from(".shot-headline", {
@@ -288,20 +456,128 @@
     opacity: 0, y: 60, scale: 0.96, duration: 1.0, ease: "power3.out"
   });
 
-  gsap.set(".feature-card", { opacity: 0, y: 55, rotateX: 18,
-    transformPerspective: 900, transformOrigin: "top center" });
-  gsap.to(".feature-card", {
-    scrollTrigger: { trigger: ".features-section", start: "top 68%", toggleActions: "play none none reverse" },
-    opacity: 1, y: 0, rotateX: 0, duration: 0.75, stagger: 0.11, ease: "power2.out"
-  });
-  gsap.from(".features-headline", {
-    scrollTrigger: { trigger: ".features-section", start: "top 72%" },
-    opacity: 0, y: 35, duration: 0.8, ease: "power3.out"
-  });
   gsap.from(".closing-content", {
     scrollTrigger: { trigger: ".closing-section", start: "top 72%" },
     opacity: 0, y: 45, duration: 1.0, ease: "power3.out"
   });
+</script>
+<script>
+  // Hero: a file leaves the camera, is renamed in mid air and lands on the drive.
+  (function () {
+    var visual = document.querySelector('.hero-visual');
+    var stage = document.querySelector('.stage');
+    if (!stage) return;
+    var chip = stage.querySelector('.fname'), canvas = stage.querySelector('.fx');
+    var drive = stage.querySelector('.drive'), folder = stage.querySelector('.drive-folder');
+    var cam = visual.querySelector('.hero-cam'), ctx = canvas.getContext('2d');
+    var FILES = [
+      ['DJI_20261231100247_0705_D.MP4', '4K_SLOW100_REC709_', '2026-12-31 / VIDEOS'],
+      ['DJI_20261231165835_0707_D.MP4', '4K_30fps_DLOG_', '2026-12-31 / VIDEOS'],
+      ['DJI_20261231112003_0706_D.DNG', '11MP_', '2026-12-31 / PHOTOS'],
+      ['DJI_20261230174429_0704_D.MP4', '3K_30fps_REC709_', '2026-12-30 / VIDEOS']
+    ];
+    var GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&$@*<>/';
+    var OUT = 0.4, SCRAMBLE = 0.5, DONE = 1.4, IN = 1.9, END = 2.4;
+
+    function hash(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+    function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    function clamp(v) { return Math.max(0, Math.min(1, v)); }
+
+    function label(oldName, prefix, t) {
+      var name = prefix + oldName;
+      if (t < SCRAMBLE) return oldName;
+      var p = clamp((t - SCRAMBLE) / (DONE - SCRAMBLE));
+      var cursor = Math.floor(p * (name.length + 5)) - 5;
+      var html = '';
+      for (var i = 0; i < name.length; i++) {
+        var c;
+        if (i <= cursor) c = i < prefix.length ? '<span class="tag">' + name[i] + '</span>' : name[i];
+        else if (i <= cursor + 5) c = '<span class="noise">' + GLYPHS[Math.floor(hash(i + Math.floor(t * 24)) * GLYPHS.length)] + '</span>';
+        else if (i < oldName.length) c = oldName[i];
+        else c = '';
+        html += c;
+      }
+      return html.replace(/<\/span><span class="tag">/g, '');
+    }
+
+    function render(time) {
+      var n = Math.floor(time / END), t = time - n * END, file = FILES[n % FILES.length];
+      var box = stage.getBoundingClientRect();
+      var W = box.width, H = box.height;
+      var camBox = cam.getBoundingClientRect(), driveBox = drive.getBoundingClientRect();
+      var laneY = H - 62;
+      chip.innerHTML = label(file[0], file[1], t);
+      chip.classList.toggle('done', t >= DONE);
+      var cw = chip.offsetWidth;
+      var start = { x: camBox.left - box.left + camBox.width * 0.5, y: H * 0.62 };
+      var midX = Math.max(cw / 2, Math.min(W - cw / 2 - 20, (camBox.right - box.left + driveBox.left - box.left) / 2));
+      var end = { x: driveBox.left - box.left + driveBox.width / 2, y: driveBox.top - box.top + 38 };
+      var x = midX, y = laneY, s = 1, o = 1;
+      if (t < OUT) {
+        var a = ease(t / OUT);
+        x = start.x + (midX - start.x) * a; y = start.y + (laneY - start.y) * a;
+        s = 0.25 + 0.75 * a; o = clamp(t / 0.15);
+      } else if (t >= IN) {
+        var b = ease(clamp((t - IN) / (END - IN - 0.12)));
+        x = midX + (end.x - midX) * b; y = laneY + (end.y - laneY) * b - Math.sin(b * Math.PI) * 46;
+        s = 1 - 0.9 * b; o = b > 0.9 ? (1 - b) * 10 : 1;
+      } else {
+        y = laneY + Math.sin(t * 3) * 2;
+      }
+      chip.style.opacity = o;
+      chip.style.transform = 'translate(' + (x - cw / 2) + 'px,' + (y - chip.offsetHeight / 2) + 'px) scale(' + s + ')';
+      folder.textContent = file[2];
+      drive.classList.toggle('hit', t > END - 0.18 || (n > 0 && t < 0.18));
+
+      var dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      var len = (file[1] + file[0]).length, charW = (cw - 24) / Math.max(1, chip.textContent.length);
+      for (var i = 0; i < 160; i++) {
+        var born = SCRAMBLE + (DONE - SCRAMBLE) * i / 160, age = t - born, life = 0.25 + 0.35 * hash(i);
+        if (age < 0 || age > life) continue;
+        var cursor = Math.floor(i / 160 * (len + 5)) - 5;   // where the scramble was at birth
+        var shown = Math.max(file[0].length, Math.min(len, cursor + 6));
+        var px = midX - shown * charW / 2 + charW * Math.max(0, cursor + 2) + (hash(i + 7) - 0.5) * 90 * age;
+        var py = laneY + (hash(i + 13) - 0.5) * 16 + (hash(i + 3) - 0.7) * 130 * age + 110 * age * age;
+        ctx.globalAlpha = 1 - age / life;
+        ctx.fillStyle = ['#efc21a', '#e65c35', '#74bfae'][i % 3];
+        var r = 1.5 + 2.5 * hash(i + 21);
+        ctx.fillRect(px, py, r, r);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (window.KC_FREEZE !== undefined) { setTimeout(function () { render(window.KC_FREEZE); }, 300); return; }
+    if (still) { window.addEventListener('load', function () { render(DONE + 0.1); }); return; }
+    var clock = 0, last = null, visible = true;
+    if ('IntersectionObserver' in window)
+      new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(visual);
+    requestAnimationFrame(function tick(now) {
+      if (last !== null && visible) clock += Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (visible) render(clock);
+      requestAnimationFrame(tick);
+    });
+  })();
+
+  // Promo grid: tiles rise in as they come into view.
+  (function () {
+    var grid = document.querySelector('.bento');
+    if (!grid || !('IntersectionObserver' in window) || window.KC_FREEZE !== undefined) return;
+    grid.classList.add('fade');
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e, i) {
+        if (!e.isIntersecting) return;
+        e.target.style.transitionDelay = (i % 6) * 0.06 + 's';
+        e.target.classList.add('in');
+        seen.unobserve(e.target);
+      });
+    }, { threshold: 0.15 });
+    grid.querySelectorAll('.tile').forEach(function (t) { seen.observe(t); });
+  })();
 </script>
 </body>
 </html>
