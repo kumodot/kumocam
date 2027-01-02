@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
-from .. import __version__
+from .. import VERSION_LABEL
 
 LOGO_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                          "assets", "logo.png")
@@ -16,7 +16,7 @@ LOGO_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 ABOUT_HTML = f"""
 <div style="text-align: center;">
   <h2 style="margin-bottom: 2px;">KumoCam</h2>
-  <p style="margin-top: 0;">Version {__version__}<br>
+  <p style="margin-top: 0;">Version {VERSION_LABEL}<br>
   <span style="color: gray;">Built for the DJI Osmo Pocket &mdash; works with any camera.</span></p>
   <p style="font-size: 15px; margin: 18px 0 4px 0;">
     Created by <b>Marcelo Souza</b> /

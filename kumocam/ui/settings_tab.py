@@ -131,15 +131,16 @@ class SettingsTab(QWidget):
         ffg = QGroupBox("FFmpeg")
         fl = QVBoxLayout(ffg)
         frow = QHBoxLayout()
+        from ..core.converter import FFMPEG_EXE, FFMPEG_RECOMMENDED
         self.edit_ffmpeg = QLineEdit()
         self.edit_ffmpeg.setText(get_str_setting("ffmpeg_path"))
         self.edit_ffmpeg.setPlaceholderText(
             "(optional) empty = use the FFmpeg bundled with the app, then PATH")
         self.edit_ffmpeg.setToolTip(
-            "Point this to your own ffmpeg.exe (or the folder that holds it) "
+            f"Point this to your own {FFMPEG_EXE} (or the folder that holds it) "
             "to use a full, up-to-date build. ffprobe must sit next to it. "
-            "Recommended: a 'full' or 'essentials' build from gyan.dev, which "
-            "includes the x264/x265 encoders.")
+            f"Recommended: {FFMPEG_RECOMMENDED}, which includes the "
+            "x264/x265 encoders.")
         self.edit_ffmpeg.editingFinished.connect(self._ffmpeg_edited)
         btn_ff = QPushButton("Browse...")
         btn_ff.clicked.connect(self._browse_ffmpeg)
@@ -290,8 +291,9 @@ class SettingsTab(QWidget):
     def _test_ffmpeg(self):
         """Show which FFmpeg the app will use and which encoders it has."""
         import subprocess
-        from ..core.converter import (FFMPEG_DOWNLOAD_HINT, find_ffmpeg,
-                                      find_full_ffmpeg, has_encoder)
+        from ..core.converter import (FFMPEG_DOWNLOAD_HINT, FFMPEG_EXE,
+                                      find_ffmpeg, find_full_ffmpeg,
+                                      has_encoder)
         from ..core.probe import find_ffprobe
         ffmpeg = find_ffmpeg()
         self._detected_ffmpeg = ""
@@ -309,7 +311,7 @@ class SettingsTab(QWidget):
                 self.lbl_ffmpeg.setText(
                     "No FFmpeg found. Download one (or run "
                     f"'{FFMPEG_DOWNLOAD_HINT}' in a terminal), then pick its "
-                    "ffmpeg.exe above.")
+                    f"{FFMPEG_EXE} above.")
             return
         try:
             kwargs = {"creationflags": 0x08000000} if hasattr(subprocess, "CREATE_NO_WINDOW") else {}
@@ -320,7 +322,8 @@ class SettingsTab(QWidget):
             self.lbl_ffmpeg.setText(f"Could not run {ffmpeg}: {exc}")
             return
         sw = [n for n in ("libx264", "libx265") if has_encoder(ffmpeg, n)]
-        hw = [n for n in ("h264_nvenc", "hevc_nvenc", "h264_amf", "h264_qsv")
+        hw = [n for n in ("h264_videotoolbox", "hevc_videotoolbox",
+                          "h264_nvenc", "hevc_nvenc", "h264_amf", "h264_qsv")
               if has_encoder(ffmpeg, n)]
         probe_ok = "ffprobe found" if find_ffprobe() else "ffprobe MISSING"
         note = ""
@@ -337,7 +340,7 @@ class SettingsTab(QWidget):
                 self.btn_get_ffmpeg.setVisible(True)
                 note += (f"\nTo install one: download page below, or run "
                          f"'{FFMPEG_DOWNLOAD_HINT}' in a terminal. Then pick "
-                         "its ffmpeg.exe above.")
+                         f"its {FFMPEG_EXE} above.")
         self.lbl_ffmpeg.setText(
             f"Using: {ffmpeg}\n{version}\nSoftware encoders: "
             f"{', '.join(sw) or 'none'} | Hardware: {', '.join(hw) or 'none'} "

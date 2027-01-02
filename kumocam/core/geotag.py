@@ -47,6 +47,10 @@ def find_exiftool() -> Optional[str]:
             _EXIFTOOL_CACHE = candidate
             return candidate
     found = shutil.which("exiftool")
+    if not found and os.name != "nt":   # Homebrew, not on PATH in Finder apps
+        found = next((p for p in ("/opt/homebrew/bin/exiftool",
+                                  "/usr/local/bin/exiftool")
+                      if os.path.exists(p)), None)
     if found:
         _EXIFTOOL_CACHE = found
     return found

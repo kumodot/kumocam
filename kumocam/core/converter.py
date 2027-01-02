@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from collections import deque
 from dataclasses import dataclass, field
 from typing import List, Optional
@@ -46,8 +47,8 @@ _ENCODER_CACHE: dict = {}
 # FFmpeg bundled with the installer is an LGPL build, so it falls back to
 # whatever hardware encoder the machine offers.
 _FALLBACKS = {
-    "libx264": ["h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libopenh264"],
-    "libx265": ["hevc_nvenc", "hevc_amf", "hevc_qsv", "hevc_mf"],
+    "libx264": ["h264_videotoolbox", "h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libopenh264"],
+    "libx265": ["hevc_videotoolbox", "hevc_nvenc", "hevc_amf", "hevc_qsv", "hevc_mf"],
 }
 
 
@@ -94,8 +95,15 @@ def pick_ffmpeg_and_encoder(codec: str) -> tuple:
     return (candidates[0], codec) if candidates else ("", "")
 
 
-FFMPEG_DOWNLOAD_URL = "https://www.gyan.dev/ffmpeg/builds/"   # Windows builds
-FFMPEG_DOWNLOAD_HINT = "winget install Gyan.FFmpeg"
+FFMPEG_EXE = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+if sys.platform == "darwin":
+    FFMPEG_DOWNLOAD_URL = "https://ffmpeg.org/download.html#build-mac"
+    FFMPEG_DOWNLOAD_HINT = "brew install ffmpeg"
+    FFMPEG_RECOMMENDED = "the Homebrew build"
+else:
+    FFMPEG_DOWNLOAD_URL = "https://www.gyan.dev/ffmpeg/builds/"   # Windows builds
+    FFMPEG_DOWNLOAD_HINT = "winget install Gyan.FFmpeg"
+    FFMPEG_RECOMMENDED = "a 'full' or 'essentials' build from gyan.dev"
 
 
 def find_full_ffmpeg() -> str:
@@ -261,6 +269,12 @@ class ConvertWorker(QThread):
             args += ["-rc", "cqp", "-qp_i", crf, "-qp_p", crf, "-qp_b", crf]
         elif enc.endswith("_qsv"):
             args += ["-global_quality", crf]
+        elif enc.endswith("_videotoolbox"):
+            # Mac encoder: fixed bitrate, and -allow_sw covers machines
+            # without the hardware one. QuickTime only plays HEVC as hvc1.
+            args += ["-allow_sw", "1", "-b:v", "40M"]
+            if enc.startswith("hevc"):
+                args += ["-tag:v", "hvc1"]
         else:  # h264_mf, libopenh264, ...: no CRF, use a generous bitrate
             args += ["-b:v", "20M"]
         return args + ["-pix_fmt", "yuv420p"]

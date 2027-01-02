@@ -11,8 +11,12 @@ builds and falls back to FFmpeg from PATH.
 """
 
 import os
+import re
+import sys
 
 ROOT = os.path.dirname(SPECPATH)  # repo root (spec lives in packaging/)
+with open(os.path.join(ROOT, "kumocam", "__init__.py"), encoding="utf-8") as _f:
+    VERSION = re.search(r'^__version__ = "([^"]+)"', _f.read(), re.M).group(1)
 
 datas = [
     (os.path.join(ROOT, "kumocam", "assets"), os.path.join("kumocam", "assets")),
@@ -84,3 +88,18 @@ coll = COLLECT(
     upx=False,
     name="KumoCam",
 )
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name=f"KumoCam_v{VERSION}.app",
+        icon=os.path.join(ROOT, "kumocam", "assets", "kumocam.ico"),
+        bundle_identifier="art.kumodot.kumocam",
+        version=VERSION,
+        info_plist={
+            "CFBundleDisplayName": "KumoCam",
+            "LSMinimumSystemVersion": "12.0",
+            "NSHighResolutionCapable": True,
+            "NSRemovableVolumesUsageDescription":
+                "KumoCam reads photos and videos from your camera card.",
+        },
+    )

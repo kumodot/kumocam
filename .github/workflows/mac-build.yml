@@ -1,0 +1,110 @@
+name: Mac build (alpha)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mac-build.yml"
+      - "packaging/mac/**"
+      - "packaging/kumocam.spec"
+      - "kumocam/__init__.py"
+
+permissions:
+  contents: read
+
+env:
+  ALPHA: "1"
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: apple-silicon
+            runner: macos-15
+            platform: aarch64-apple-darwin
+          - name: intel
+            runner: macos-15-intel
+            platform: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Build FFmpeg (LGPL)
+        run: bash packaging/mac/build_ffmpeg.sh
+
+      - name: Install Python packages
+        run: |
+          uv venv --python 3.12 --python-preference only-managed
+          uv pip install --python-platform ${{ matrix.platform }} \
+            -r requirements.txt -c packaging/mac/constraints.txt pyinstaller
+
+      - name: Build the app
+        run: .venv/bin/pyinstaller packaging/kumocam.spec --noconfirm
+
+      - name: Zip
+        id: zip
+        run: |
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' kumocam/__init__.py)
+          NAME="KumoCam-${VERSION}-mac-alpha${ALPHA}-${{ matrix.name }}"
+          mkdir -p "out/$NAME"
+          ditto "dist/KumoCam_v${VERSION}.app" "out/$NAME/KumoCam_v${VERSION}.app"
+          cp packaging/mac/README_MAC.txt "out/$NAME/"
+          ditto -c -k --keepParent "out/$NAME" "out/$NAME.zip"
+          echo "file=out/$NAME.zip" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.zip.outputs.file }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Check the app
+        run: bash packaging/mac/check_app.sh dist/KumoCam_v*.app
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-check-${{ matrix.name }}
+          path: mac-check/
+          if-no-files-found: ignore
+
+  publish:
+    name: publish pre-release
+    needs: build    # only when both Mac builds passed their checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: KumoCam-*
+          merge-multiple: true
+          skip-decompress: true
+          path: out
+
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' kumocam/__init__.py)
+          TAG="v${VERSION}-mac-alpha${ALPHA}"
+          ls -l out
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::$TAG already exists. Raise ALPHA to publish a new build."
+          else
+            # --prerelease keeps /releases/latest on the Windows download
+            gh release create "$TAG" out/*.zip --target "$GITHUB_SHA" --prerelease \
+              --title "KumoCam ${VERSION} for Mac (alpha ${ALPHA})" \
+              --notes-file packaging/mac/RELEASE_NOTES.md
+          fi

@@ -37,6 +37,9 @@ _WINDOWS_FALLBACKS = [
     r"C:\Program Files\ffmpeg\bin\ffprobe.exe",
 ]
 
+# Apps opened from Finder do not get the Homebrew folders on PATH.
+_MAC_FALLBACKS = ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe"]
+
 
 def custom_ffmpeg() -> str:
     """Path of the user-chosen ffmpeg executable (Settings), or ''.
@@ -96,12 +99,13 @@ def find_ffprobe() -> Optional[str]:
         _FFPROBE_CACHE = found
         return found
 
-    # 3. Common Windows locations
-    if os.name == "nt":
-        for candidate in _WINDOWS_FALLBACKS:
-            if os.path.exists(candidate):
-                _FFPROBE_CACHE = candidate
-                return candidate
+    # 3. Common install locations
+    fallbacks = (_WINDOWS_FALLBACKS if os.name == "nt"
+                 else _MAC_FALLBACKS if sys.platform == "darwin" else [])
+    for candidate in fallbacks:
+        if os.path.exists(candidate):
+            _FFPROBE_CACHE = candidate
+            return candidate
     return None
 
 

@@ -1,0 +1,9 @@
+# Pins for the macOS build so the app still opens on macOS 12 Monterey.
+# Newer releases of these ship binaries that need macOS 13 to 26, even when
+# the wheel name claims otherwise. check_app.sh verifies the result.
+PySide6==6.9.3
+PySide6-Essentials==6.9.3
+PySide6-Addons==6.9.3
+shiboken6==6.9.3
+opencv-python-headless==4.10.0.84
+numpy==1.26.4

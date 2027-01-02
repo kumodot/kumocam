@@ -1182,4 +1182,4 @@ class ImportTab(QWidget):
                 "WARNING: ffprobe (FFmpeg) was not found. Video metadata "
                 "(fps, gamma, slow-motion) will be unavailable.\n"
                 "Install FFmpeg and make sure ffprobe is in PATH, or place "
-                "ffprobe.exe in a 'bin' folder next to the app.")
+                "ffprobe in a 'bin' folder next to the app.")

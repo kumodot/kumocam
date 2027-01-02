@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from .. import __version__
+from .. import VERSION_LABEL
 from .about_dialog import AboutDialog
 from .convert_tab import ConvertTab
 from .deck import NavBar
@@ -20,7 +20,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         # Version always visible so it's clear which build is running.
-        self.setWindowTitle(f"KumoCam  v{__version__}")
+        self.setWindowTitle(f"KumoCam  v{VERSION_LABEL}")
         self.resize(1280, 860)
         # Allow shrinking well below the layout hints on any axis.
         self.setMinimumSize(1020, 620)
@@ -37,7 +37,7 @@ class MainWindow(QMainWindow):
 
         self.nav = NavBar([("Import", "import"), ("Convert", "convert"),
                            ("Panorama", "panorama"), ("Geotag", "geotag"),
-                           ("Settings", "settings")], __version__)
+                           ("Settings", "settings")], VERSION_LABEL)
         self.nav.about.connect(self._show_about)
         self.pages = QStackedWidget()
         for page in (self.import_tab, self.convert_tab, PanoramaTab(), GeotagTab(), scroll):
